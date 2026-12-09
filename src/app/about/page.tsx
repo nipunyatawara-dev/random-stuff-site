@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import Footer from "@/components/Footer";
 export const metadata: Metadata = {
-  title: "Curation & privacy",
+  title: { absolute: "RANDOM STUFF" },
   description:
     "How Random Stuff selects tools, maintains facts and handles browser favorites and tool suggestions.",
   alternates: { canonical: "/about" },

@@ -415,12 +415,12 @@ export default function SubmitPage() {
             <div className="w-full max-w-[360px]">
               <div
                 aria-label="Directory card preview"
-                className={`bg-surface rounded-[24px] p-6 shadow-studio-card border transition-[border-color,transform] duration-200 flex flex-col justify-between min-h-[258px] select-none ${
+                className={`bg-tile rounded-[24px] p-6 shadow-studio-tile border transition-[border-color,transform] duration-200 flex flex-col justify-between min-h-[258px] select-none ${
                   status === "success"
                     ? "border-studio-emerald-600/50"
                     : isFormPopulated
                       ? "border-studio-blue/45"
-                      : "border-studio-neutral-200/80"
+                      : "border-tile-border"
                 }`}
               >
                 <div>

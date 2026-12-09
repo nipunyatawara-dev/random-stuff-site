@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  title: "Suggest a useful tool",
+  title: { absolute: "RANDOM STUFF" },
   description: "Suggest a website, desktop app or CLI tool for manual review in Random Stuff.",
   alternates: { canonical: "/submit" },
   robots: { index: false, follow: true },

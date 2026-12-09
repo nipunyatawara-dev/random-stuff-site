@@ -1,15 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Item } from "@/data/items";
-import { OtterLogo, MagneticButton, LoadingScreen } from "./studio";
+import { OtterLogo, LoadingScreen } from "./studio";
+import HeaderRightActions from "./HeaderRightActions";
 import HeroSection from "./HeroSection";
 import ContentSection from "./ContentSection";
 import Footer from "./Footer";
 import Modal from "./Modal";
 import { INITIAL_PAGE_LOADING, trackPageLoading } from "@/lib/page-loading";
+import { COLOR_MODE_EVENT, setColorModeWithTransition } from "@/lib/color-mode";
 import ColorModeToggle from "./ColorModeToggle";
 import { useFavorites } from "@/hooks/useFavorites";
 import {
@@ -28,20 +31,42 @@ import {
   ArrowRight,
   Volume2,
   VolumeX,
+  Moon,
+  Sun,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { scrollToY, lockPageScroll } from "@/lib/lenis";
 import { isSoundEnabled, toggleSound } from "@/lib/sound-fx";
 const RandomRouletteModal = dynamic(() => import("./RandomRouletteModal"));
 const CompareModal = dynamic(() => import("./CompareModal"));
 
 const INTRO_SEEN_KEY = "random-stuff-intro-seen";
+const NAV_MORPH_EASE = [0.22, 1, 0.36, 1] as const;
+
+function subscribeColorMode(onChange: () => void) {
+  window.addEventListener(COLOR_MODE_EVENT, onChange);
+  return () => window.removeEventListener(COLOR_MODE_EVENT, onChange);
+}
+function getIsDarkMode() {
+  return document.documentElement.dataset.colorMode === "dark";
+}
+function getServerIsDarkMode() {
+  return false;
+}
 
 export default function ClientPageLayout({ items }: { items: Item[] }) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
+  const isDarkMode = useSyncExternalStore(
+    subscribeColorMode,
+    getIsDarkMode,
+    getServerIsDarkMode,
+  );
   const [activeCategory, setActiveCategory] = useState("all");
   const { favorites, toggleFavorite } = useFavorites();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [isNavDocked, setIsNavDocked] = useState(false);
+  const [dockedMenuOpen, setDockedMenuOpen] = useState(false);
   const [showRoulette, setShowRoulette] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
   const [hasOpenedCompare, setHasOpenedCompare] = useState(false);
@@ -60,6 +85,21 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   }, []);
   const [soundOn, setSoundOn] = useState(false);
 
+  const navMorphTransition = useMemo(
+    () =>
+      prefersReducedMotion
+        ? { duration: 0.01 }
+        : { duration: 0.36, ease: NAV_MORPH_EASE },
+    [prefersReducedMotion],
+  );
+
+  // Close the docked desktop popover when undocking back to the top
+  useEffect(() => {
+    if (!isNavDocked && dockedMenuOpen) {
+      setDockedMenuOpen(false);
+    }
+  }, [isNavDocked, dockedMenuOpen]);
+
   // Sync sound effect preference
   useEffect(() => {
     setSoundOn(isSoundEnabled());
@@ -76,6 +116,10 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   const handleToggleSound = () => {
     const next = toggleSound();
     setSoundOn(next);
+  };
+
+  const handleToggleColorMode = () => {
+    setColorModeWithTransition(isDarkMode ? "light" : "dark");
   };
 
   // Ensure scroll is at the top on mount
@@ -171,79 +215,115 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         )}
       </AnimatePresence>
 
-      {/* Top Global Studio Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-canvas/92 backdrop-blur-xs border-b border-border-subtle px-4 md:px-8 py-3 select-none">
-        <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
-          <div
-            className="flex items-center gap-3 text-left"
+      {/* Top Global Studio Navigation Bar (clears left text & right buttons sequentially as PillTabs glides into the center) */}
+      <header className="sticky top-0 z-40 bg-canvas border-b border-border-subtle px-4 md:px-8 py-1.5 sm:py-2 select-none">
+        <div className="max-w-[1400px] mx-auto h-[54px] flex items-center justify-between gap-2 sm:gap-4">
+          {/* Left: Otter Icon + RANDOM STUFF title that glides purely horizontally into the icon */}
+          <button
+            type="button"
+            onClick={() => scrollToY(0)}
+            aria-label="Random Stuff — Scroll to top"
+            className="inline-flex items-center h-8 text-left shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue rounded-xl"
           >
-            <div className="shrink-0">
+            <span className="w-8 h-8 flex items-center justify-center shrink-0 relative z-10">
               <OtterLogo size={32} />
-            </div>
-            <span className="font-phudu font-bold text-lg md:text-xl text-studio-navy tracking-tight">
-              RANDOM STUFF
             </span>
-          </div>
-
-          {/* Desktop Right Quick Actions */}
-          <div className="hidden sm:flex items-center gap-2.5">
-            <ColorModeToggle />
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              className="p-2 min-w-[36px] min-h-[36px] rounded-full bg-surface shadow-studio-button border border-border-subtle text-studio-navy hover:bg-studio-neutral-50 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-              title={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
-              aria-label={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
+            <motion.span
+              initial={false}
+              animate={
+                isNavDocked
+                  ? { width: 0, marginLeft: 0 }
+                  : { width: "auto", marginLeft: 12 }
+              }
+              transition={navMorphTransition}
+              aria-hidden={isNavDocked}
+              className="h-8 inline-flex items-center overflow-hidden whitespace-nowrap"
             >
-              {soundOn ? (
-                <Volume2 className="w-4 h-4 text-studio-blue" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-studio-neutral-400" />
-              )}
-            </button>
+              <motion.span
+                initial={false}
+                animate={
+                  isNavDocked
+                    ? { x: -18, opacity: 0 }
+                    : { x: 0, opacity: 1 }
+                }
+                transition={navMorphTransition}
+                className="font-phudu font-bold text-lg md:text-xl leading-none text-studio-navy tracking-tight inline-block"
+              >
+                RANDOM STUFF
+              </motion.span>
+            </motion.span>
+          </button>
 
-            <MagneticButton
-              variant="primary-light"
-              size="sm"
-              icon={<Plus className="w-3.5 h-3.5 text-studio-blue" />}
-              href="/submit"
-            >
-              Submit Tool
-            </MagneticButton>
+          {/* Desktop Right Actions -> Sequential 4-button absorption into a circular Hamburger trigger */}
+          <HeaderRightActions
+            isDocked={isNavDocked}
+            isDarkMode={isDarkMode}
+            soundOn={soundOn}
+            menuOpen={dockedMenuOpen}
+            onMenuOpenChange={setDockedMenuOpen}
+            onToggleColorMode={handleToggleColorMode}
+            onToggleSound={handleToggleSound}
+          />
 
-            <MagneticButton
-              variant="primary-light"
-              size="sm"
-              icon={<Github className="w-3.5 h-3.5 text-studio-navy" />}
-              href="https://github.com/nipunyatawara-dev/random-stuff-site"
-              target="_blank"
-              rel="noopener noreferrer"
+          {/* Mobile Actions: Theme + Sound (equal 40x40) absorb into Hamburger Menu when docked */}
+          <div className="flex sm:hidden items-center shrink-0">
+            <motion.div
+              initial={false}
+              animate={
+                isNavDocked
+                  ? { width: 0, marginRight: 0, x: 40, scale: 0.72, opacity: 0 }
+                  : { width: 40, marginRight: 8, x: 0, scale: 1, opacity: 1 }
+              }
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { duration: 0.2, delay: isNavDocked ? 0 : 0.14, ease: NAV_MORPH_EASE }
+              }
+              aria-hidden={isNavDocked}
+              className={`relative z-10 flex items-center justify-center shrink-0 ${
+                isNavDocked ? "pointer-events-none" : ""
+              }`}
             >
-              GitHub
-            </MagneticButton>
-          </div>
+              <ColorModeToggle className="w-10 h-10" tabIndex={isNavDocked ? -1 : 0} />
+            </motion.div>
 
-          {/* Mobile Actions: Sound Toggle + Menu Trigger */}
-          <div className="flex sm:hidden items-center gap-2">
-            <ColorModeToggle />
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              className="p-2 min-w-[40px] min-h-[40px] rounded-full bg-surface shadow-xs border border-border-subtle text-studio-navy flex items-center justify-center hover:bg-studio-neutral-50 active:scale-95 transition-all cursor-pointer"
-              title={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
-              aria-label={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
+            <motion.div
+              initial={false}
+              animate={
+                isNavDocked
+                  ? { width: 0, marginRight: 0, x: 44, scale: 0.72, opacity: 0 }
+                  : { width: 40, marginRight: 8, x: 0, scale: 1, opacity: 1 }
+              }
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { duration: 0.2, delay: isNavDocked ? 0.12 : 0.04, ease: NAV_MORPH_EASE }
+              }
+              aria-hidden={isNavDocked}
+              className={`relative z-20 flex items-center justify-center shrink-0 ${
+                isNavDocked ? "pointer-events-none" : ""
+              }`}
             >
-              {soundOn ? (
-                <Volume2 className="w-4 h-4 text-studio-blue" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-studio-neutral-400" />
-              )}
-            </button>
+              <button
+                type="button"
+                tabIndex={isNavDocked ? -1 : 0}
+                onClick={handleToggleSound}
+                className="w-10 h-10 shrink-0 rounded-full bg-surface shadow-xs border border-border-subtle text-studio-navy flex items-center justify-center hover:bg-studio-neutral-50 active:scale-95 transition-[background-color,border-color,transform] duration-200 cursor-pointer"
+                title={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
+                aria-label={soundOn ? "Disable Sound Effects" : "Enable Sound Effects"}
+              >
+                {soundOn ? (
+                  <Volume2 className="w-4 h-4 text-studio-blue" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-studio-neutral-400" />
+                )}
+              </button>
+            </motion.div>
 
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
-              className="p-2 min-w-[40px] min-h-[40px] rounded-full bg-surface shadow-xs border border-border-subtle text-studio-navy flex items-center justify-center hover:bg-studio-neutral-50 active:scale-95 transition-all cursor-pointer"
+              className="relative z-30 w-10 h-10 shrink-0 rounded-full bg-surface shadow-xs border border-border-subtle text-studio-navy flex items-center justify-center hover:bg-studio-neutral-50 active:scale-95 transition-[background-color,border-color,transform] duration-200 cursor-pointer"
               aria-label="Open mobile menu"
               aria-expanded={mobileDrawerOpen}
             >
@@ -256,7 +336,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
       {/* Mobile Slide-Over Navigation Drawer */}
       <AnimatePresence>
         {mobileDrawerOpen && (
-          <Modal label="Mobile navigation" onClose={() => setMobileDrawerOpen(false)} className="fixed inset-0 z-50 flex justify-end select-none bg-transparent">
+          <Modal key="mobile-drawer" label="Mobile navigation" onClose={() => setMobileDrawerOpen(false)} className="fixed inset-0 z-50 flex justify-end select-none bg-transparent">
             {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -355,6 +435,39 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
 
                   <button
                     type="button"
+                    onClick={handleToggleColorMode}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      {isDarkMode ? (
+                        <Sun className="w-4 h-4 text-amber-400" />
+                      ) : (
+                        <Moon className="w-4 h-4 text-studio-blue" />
+                      )}
+                      <span>{isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSound}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      {soundOn ? (
+                        <Volume2 className="w-4 h-4 text-studio-blue" />
+                      ) : (
+                        <VolumeX className="w-4 h-4 text-studio-neutral-400" />
+                      )}
+                      <span>Sound Effects</span>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold text-studio-neutral-400">
+                      {soundOn ? "On" : "Off"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => {
                       setMobileDrawerOpen(false);
                       setShowRoulette(true);
@@ -383,7 +496,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                     <span className="text-[10px] font-mono font-bold text-studio-neutral-400">vs</span>
                   </button>
 
-                  <a
+                  <Link
                     href="/submit"
                     className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
                   >
@@ -392,7 +505,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                       <span>Submit a Tool</span>
                     </div>
                     <span className="text-[10px] font-mono font-bold text-[#89E00F]">+</span>
-                  </a>
+                  </Link>
 
                   <a
                     href="https://github.com/nipunyatawara-dev/random-stuff-site"
@@ -421,7 +534,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
       {/* Main Studio Viewport Container */}
       <main id="main-content" className="flex-1 w-full max-w-[1400px] mx-auto p-2 sm:p-6 flex flex-col items-center">
         {/* Main Rounded Studio Card Canvas */}
-        <div className="w-full bg-surface rounded-[22px] sm:rounded-[36px] md:rounded-[40px] p-4 sm:p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 overflow-hidden">
+        <div className="w-full bg-surface rounded-[22px] sm:rounded-[36px] md:rounded-[40px] p-4 sm:p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 overflow-x-clip">
           <HeroSection
             totalItemsCount={items.length}
             onExploreClick={scrollToCatalog}
@@ -438,6 +551,8 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
             onCategoryChange={setActiveCategory}
             onOpenRoulette={() => setShowRoulette(true)}
             onOpenCompare={openCompare}
+            isNavDocked={isNavDocked}
+            onNavDockChange={setIsNavDocked}
           />
         </div>
       </main>

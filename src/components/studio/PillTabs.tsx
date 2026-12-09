@@ -53,7 +53,7 @@ export const PillTabs: React.FC<PillTabsProps> = ({
 
   return (
     <div
-      className={`inline-flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-full bg-canvas-subtle/80 backdrop-blur-xs border border-border-subtle shadow-inner min-w-max shrink-0 ${className}`}
+      className={`inline-flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-full bg-canvas-subtle border border-border-subtle shadow-inner min-w-max shrink-0 ${className}`}
     >
       {tabs.map((tab) => {
         const isActive = tab.id === activeTab;
@@ -73,7 +73,7 @@ export const PillTabs: React.FC<PillTabsProps> = ({
               <motion.div
                 layoutId={`${layoutIdPrefix}Indicator`}
                 transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                className="absolute inset-0 rounded-full bg-surface shadow-studio-button border border-border-subtle"
+                className="absolute inset-0 rounded-full bg-tile shadow-studio-button border border-tile-border"
               />
             )}
             <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">

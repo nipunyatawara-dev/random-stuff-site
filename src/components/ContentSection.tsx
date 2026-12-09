@@ -2,14 +2,13 @@
 
 import dynamic from "next/dynamic";
 import DirectoryCard from "./DirectoryCard";
-import { readCatalogUrl } from "@/lib/catalog-url";
+import { getToolCleanPath, readCatalogUrl } from "@/lib/catalog-url";
 import { isRecentlyAdded } from "@/lib/catalog-dates";
 import React, { useEffect, useMemo, useRef, useState, useCallback, useDeferredValue } from "react";
 import { type Item } from "@/data/items";
 import { type CuratedStack } from "@/data/stacks";
 import {
   Search,
-  Sparkles,
   Scale,
   Download,
   Upload,
@@ -18,6 +17,7 @@ import {
 import { useFavorites } from "@/hooks/useFavorites";
 import { itemMatchesPlatformTag } from "@/lib/platform-tags";
 import { searchItems } from "@/lib/item-search";
+import { scrollToY } from "@/lib/lenis";
 import { playClickSound, playSuccessSound } from "@/lib/sound-fx";
 import { PillTabs, MagneticButton } from "./studio";
 import {
@@ -50,6 +50,8 @@ export interface ContentSectionProps {
   onOpenRoulette?: () => void;
   onOpenCompare?: () => void;
   onReady?: () => void;
+  isNavDocked?: boolean;
+  onNavDockChange?: (docked: boolean) => void;
 }
 
 export default function ContentSection({
@@ -59,6 +61,8 @@ export default function ContentSection({
   onOpenRoulette,
   onOpenCompare,
   onReady,
+  isNavDocked = false,
+  onNavDockChange,
 }: ContentSectionProps) {
   const [items] = useState<Item[]>(initialItems);
   const [internalCategory, setInternalCategory] = useState("all");
@@ -88,6 +92,47 @@ export default function ContentSection({
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const tabsSentinelRef = useRef<HTMLDivElement>(null);
+
+  // Signal the top header to clear space just before the sticky PillTabs glides
+  // smoothly into its center at top: 7px (zero teleport, zero unmount/remount).
+  useEffect(() => {
+    if (!onNavDockChange) return;
+    const el = tabsSentinelRef.current;
+    if (!el) return;
+
+    // Trigger header space-clearing slightly before PillTabs crosses the 71px
+    // header bottom edge so the middle of the top bar is open as it enters.
+    const clearThreshold = 112;
+    let lastDocked: boolean | null = null;
+    let rafId: number | null = null;
+
+    const checkDock = () => {
+      rafId = null;
+      const rect = el.getBoundingClientRect();
+      const shouldDock = rect.top <= clearThreshold;
+      if (shouldDock !== lastDocked) {
+        lastDocked = shouldDock;
+        onNavDockChange(shouldDock);
+      }
+    };
+
+    const scheduleCheck = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(checkDock);
+    };
+
+    checkDock();
+    window.addEventListener("scroll", scheduleCheck, { passive: true });
+    window.addEventListener("resize", scheduleCheck, { passive: true });
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleCheck);
+      window.removeEventListener("resize", scheduleCheck);
+      onNavDockChange(false);
+    };
+  }, [onNavDockChange]);
 
   // Modals state
   const [showRoulette, setShowRoulette] = useState(false);
@@ -157,41 +202,40 @@ export default function ContentSection({
     if (urlReady && searchQuery === deferredSearchQuery) onReady?.();
   }, [urlReady, searchQuery, deferredSearchQuery, onReady]);
 
-  // Sync state changes back to URL without reloading
+  // Sync state changes back to URL without reloading.
+  // When a tool modal is open, use a clean /<category>/<slug> path (e.g. /software/tabby).
   useEffect(() => {
     if (!urlReady) return;
     if (typeof window === "undefined") return;
 
-    const url = new URL(window.location.href);
-    if (searchQuery.trim()) {
-      url.searchParams.set("q", searchQuery.trim());
-    } else {
-      url.searchParams.delete("q");
-    }
-
-    if (activeCategory && activeCategory !== "all") {
-      url.searchParams.set("category", activeCategory);
-    } else {
-      url.searchParams.delete("category");
-    }
-
-    if (activeTag && activeTag !== "all") {
-      url.searchParams.set("tag", activeTag);
-    } else {
-      url.searchParams.delete("tag");
-    }
-
     if (previewItem) {
-      url.searchParams.set("tool", previewItem.id);
-    } else {
-      url.searchParams.delete("tool");
+      const cleanPath = getToolCleanPath(previewItem);
+      if (window.location.pathname !== cleanPath || window.location.search) {
+        window.history.replaceState(window.history.state, "", cleanPath);
+      }
+      return;
     }
 
-    if (activeCategory === "stacks" && activeStack) url.searchParams.set("stack", activeStack.id);
-    else url.searchParams.delete("stack");
-    const nextSearch = url.searchParams.toString();
-    const nextUrl = nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname;
-    window.history.replaceState(window.history.state, "", nextUrl);
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) {
+      params.set("q", searchQuery.trim());
+    }
+    if (activeCategory && activeCategory !== "all") {
+      params.set("category", activeCategory);
+    }
+    if (activeTag && activeTag !== "all") {
+      params.set("tag", activeTag);
+    }
+    if (activeCategory === "stacks" && activeStack) {
+      params.set("stack", activeStack.id);
+    }
+
+    const nextSearch = params.toString();
+    const nextUrl = nextSearch ? `/?${nextSearch}` : "/";
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
   }, [searchQuery, activeCategory, activeTag, previewItem, activeStack, urlReady]);
 
   // Global keyboard shortcut for Command Palette (Cmd+K / Ctrl+K)
@@ -368,122 +412,134 @@ export default function ContentSection({
   );
 
   return (
-    <section id="catalog-section" className="w-full select-none">
-      {/* Top Filter & Navigation Bar */}
-      <div className="flex flex-col gap-6 mb-8">
-        {/* Category Pill Tabs */}
-        <div className="w-full relative">
-          <div className="w-full overflow-x-auto no-scrollbar flex items-center justify-start md:justify-center py-1.5 px-0.5">
-            <PillTabs
-              tabs={categoryTabs}
-              activeTab={activeCategory}
-              onChange={(id) => {
-                playClickSound();
-                setActiveCategory(id);
-                if (id !== "stacks") setActiveStack(null);
-              }}
-            />
-          </div>
+    <section id="catalog-section" className="w-full select-none relative">
+      {/* 1px non-sticky sentinel right above the sticky PillTabs */}
+      <div
+        ref={tabsSentinelRef}
+        aria-hidden="true"
+        className="w-full h-px pointer-events-none"
+      />
+
+      {/* Native Sticky Category PillTabs: glides 1:1 with scroll straight into the top navbar center and stops */}
+      <div className="sticky top-[9px] sm:top-[5px] z-[42] w-full mb-6 pointer-events-none flex justify-center">
+        <div
+          className={`pointer-events-auto max-w-full overflow-x-auto no-scrollbar py-0.5 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isNavDocked ? "px-11 sm:px-14" : "px-0.5"
+          }`}
+        >
+          <PillTabs
+            tabs={categoryTabs}
+            activeTab={activeCategory}
+            layoutIdPrefix="catalogPillTab"
+            onChange={(id) => {
+              playClickSound();
+              setActiveCategory(id);
+              if (id !== "stacks") setActiveStack(null);
+              if (isNavDocked && tabsSentinelRef.current) {
+                const sentinelTop =
+                  tabsSentinelRef.current.getBoundingClientRect().top + window.scrollY;
+                if (window.scrollY > sentinelTop + 40) {
+                  scrollToY(sentinelTop - 7);
+                }
+              }
+            }}
+          />
         </div>
+      </div>
 
-        {/* Search Bar & Quick Tool Actions */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
-          {/* Tactile Clay Search Input */}
-          <div className="relative w-full sm:max-w-md">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-studio-blue" />
-            <input
-              type="search"
-              aria-label="Search tools by name, task or tag"
-              placeholder={`Search ${items.length} tools, tags (#cli, #macos)...`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-20 py-2.5 rounded-full bg-surface shadow-studio-button border border-border-subtle text-sm text-studio-navy placeholder-studio-light-muted focus:outline-hidden focus:ring-2 focus:ring-[#007BE5]/25 focus:border-[#007BE5] transition-all font-sans"
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-studio-neutral-400 hover:text-studio-neutral-600 rounded-full"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowCommandPalette(true)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center text-[10px] font-mono uppercase tracking-wider text-studio-neutral-400 bg-studio-neutral-100 border border-studio-neutral-200 px-2 py-0.5 rounded-md hover:bg-studio-neutral-200 transition-colors cursor-pointer"
-              >
-                ⌘K
-              </button>
-            )}
-          </div>
+      {/* Top Filter & Search Bar */}
+      <div className="flex flex-col gap-5 mb-8">
 
-          {/* Quick Utility Actions */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end">
+        {/* Search Bar & Compare Action */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 w-full sm:flex-1">
+            {/* Tactile Clay Search Input */}
+            <div className="relative flex-1 sm:max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-studio-blue" />
+              <input
+                type="search"
+                aria-label="Search tools by name, task or tag"
+                placeholder="Search Anything"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-[44px] pl-11 pr-9 md:pr-16 rounded-full bg-tile shadow-studio-button border border-tile-border text-sm text-studio-navy placeholder-studio-light-muted focus:outline-hidden focus:ring-2 focus:ring-[#007BE5]/25 focus:border-[#007BE5] transition-all font-sans"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-studio-neutral-400 hover:text-studio-neutral-600 rounded-full"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowCommandPalette(true)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center text-[10px] font-mono uppercase tracking-wider text-studio-neutral-400 bg-studio-neutral-100 border border-studio-neutral-200 px-2 py-0.5 rounded-md hover:bg-studio-neutral-200 transition-colors cursor-pointer"
+                >
+                  ⌘K
+                </button>
+              )}
+            </div>
+
             <MagneticButton
               variant="primary-light"
               size="sm"
-              icon={<Scale className="w-3.5 h-3.5 text-studio-blue" />}
+              icon={<Scale className="w-4 h-4 text-studio-blue" />}
               onClick={handleOpenCompare}
+              className="h-[44px] py-0 px-4 shrink-0"
             >
               Compare
             </MagneticButton>
-
-            <MagneticButton
-              variant="accent-lime"
-              size="sm"
-              icon={<Sparkles className="w-3.5 h-3.5 text-studio-navy" />}
-              onClick={handleOpenRoulette}
-            >
-              Roulette
-            </MagneticButton>
-
-            {activeCategory === "favorites" && (
-              <div className="relative">
-                <MagneticButton
-                  variant="primary-light"
-                  size="sm"
-                  icon={<Download className="w-3.5 h-3.5 text-studio-slate" />}
-                  onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
-                >
-                  Export / Import
-                </MagneticButton>
-
-                {isExportMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1">
-                    <button type="button" onClick={() => handleExport("txt")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
-                      Export as plain text (.txt)
-                    </button>
-                    <button type="button" onClick={() => handleExport("md")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
-                      Export as Markdown (.md)
-                    </button>
-                    <button type="button" onClick={() => handleExport("json")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
-                      Export as JSON (.json)
-                    </button>
-                    <button type="button" onClick={() => handleExport("html")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
-                      Export as HTML (.html)
-                    </button>
-                    <div className="border-t border-studio-neutral-100 my-1" />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-blue hover:bg-canvas font-semibold transition-colors flex items-center gap-1.5"
-                    >
-                      <Upload className="w-3 h-3" />
-                      <span>Import JSON</span>
-                    </button>
-                  </div>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json"
-                  className="hidden"
-                  onChange={handleImportFile}
-                />
-              </div>
-            )}
           </div>
+
+          {activeCategory === "favorites" && (
+            <div className="relative shrink-0 self-start sm:self-auto">
+              <MagneticButton
+                variant="primary-light"
+                size="sm"
+                icon={<Download className="w-4 h-4 text-studio-slate" />}
+                onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+                className="h-[44px] py-0 px-4"
+              >
+                Export / Import
+              </MagneticButton>
+
+              {isExportMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1">
+                  <button type="button" onClick={() => handleExport("txt")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                    Export as plain text (.txt)
+                  </button>
+                  <button type="button" onClick={() => handleExport("md")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                    Export as Markdown (.md)
+                  </button>
+                  <button type="button" onClick={() => handleExport("json")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                    Export as JSON (.json)
+                  </button>
+                  <button type="button" onClick={() => handleExport("html")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                    Export as HTML (.html)
+                  </button>
+                  <div className="border-t border-studio-neutral-100 my-1" />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-blue hover:bg-canvas font-semibold transition-colors flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>Import JSON</span>
+                  </button>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+            </div>
+          )}
         </div>
 
         {/* Platform Tags Filter Bar */}
@@ -504,7 +560,7 @@ export default function ContentSection({
                   }}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
                     isActive
-                      ? "bg-surface text-studio-navy shadow-studio-button font-bold border border-border-subtle"
+                      ? "bg-tile text-studio-navy shadow-studio-button font-bold border border-tile-border"
                       : "bg-canvas text-studio-muted hover:text-studio-navy hover:bg-studio-neutral-200/80"
                   }`}
                 >
@@ -568,7 +624,7 @@ export default function ContentSection({
               isFav={isFavorite(item.id)}
               isSelected={selectedFavSet.has(item.id)}
               isSelectionMode={isSelectionMode}
-              eagerImage={index < 6}
+              eagerImage={index < 18}
               onPreview={setPreviewItem}
               onSelectFavorite={handleSelectFav}
               toggleFavorite={toggleFavorite}

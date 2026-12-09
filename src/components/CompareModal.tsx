@@ -104,7 +104,7 @@ export default function CompareModal({
               return (
                 <div
                   key={item.id}
-                  className="bg-surface-soft rounded-2xl border border-studio-neutral-200 p-5 shadow-studio-button flex flex-col justify-between relative"
+                  className="bg-tile rounded-2xl border border-tile-border p-5 shadow-studio-tile flex flex-col justify-between relative"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2 mb-3">

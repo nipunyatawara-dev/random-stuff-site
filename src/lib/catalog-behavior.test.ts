@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { items } from "@/data/items";
 import { CURATED_STACKS } from "@/data/stacks";
-import { readCatalogUrl, stackShareUrl } from "./catalog-url";
+import { getToolCleanPath, readCatalogUrl, stackShareUrl } from "./catalog-url";
 import { isRecentlyAdded, newestItems } from "./catalog-dates";
 import { classifyLinkStatus, checkLink } from "../../scripts/check-links.mjs";
 
@@ -22,6 +22,8 @@ describe("catalog links and dates", () => {
     const state = readCatalogUrl(new URL(`https://example.com/?q=image&tag=macos&category=invalid&tool=${items[0].id}`), items);
     expect(state).toMatchObject({ category: "all", query: "image", tag: "macos", tool: items[0] });
     expect(readCatalogUrl(new URL(`https://example.com/#${items[0].id}`), items).tool).toBe(items[0]);
+    expect(readCatalogUrl(new URL(`https://example.com${getToolCleanPath(items[0])}`), items).tool).toBe(items[0]);
+    expect(getToolCleanPath(items[0])).toBe("/software/tabby");
     expect(readCatalogUrl(new URL("https://example.com/?stack=missing"), items).stack).toBeNull();
   });
   it("uses real dates for new badges including expiry and future-date handling", () => {

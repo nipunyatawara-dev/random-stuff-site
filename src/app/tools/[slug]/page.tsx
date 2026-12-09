@@ -1,4 +1,3 @@
-import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +9,7 @@ import SiteHeader from "@/components/SiteHeader";
 import Footer from "@/components/Footer";
 import ComparisonFacts from "@/components/ComparisonFacts";
 import ToolActions from "@/components/ToolActions";
+import ToolIcon from "@/components/ToolIcon";
 export const dynamicParams = false;
 export function generateStaticParams() {
   return items.map((item) => ({ slug: item.id }));
@@ -73,7 +73,9 @@ export default async function ToolPage({
           ← Back to the directory
         </Link>
         <div className="tool-intro">
-          <Image unoptimized src={item.image!} width="64" height="64" alt="" />
+          <div className="w-16 h-16 rounded-2xl bg-canvas border border-studio-neutral-200/80 flex items-center justify-center overflow-hidden shrink-0 p-2">
+            <ToolIcon id={item.id} title={item.title} src={item.image} size={48} eager decorative />
+          </div>
           <h1>{item.title}</h1>
         </div>
         <p>{item.description}</p>
@@ -95,10 +97,10 @@ export default async function ToolPage({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Visit {item.title} ↗
+              {item.website ? `Visit ${item.title} ↗` : `View ${item.title} on GitHub ↗`}
             </a>
           )}
-          {item.github && !item.linkUnavailable && (
+          {item.github && item.website && !item.linkUnavailable && (
             <a
               className="button"
               href={item.github}

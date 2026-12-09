@@ -11,6 +11,7 @@ import {
   CornerDownLeft,
 } from "lucide-react";
 import Modal from "./Modal";
+import ToolIcon from "./ToolIcon";
 import type { Item } from "@/data/items";
 import { searchItems } from "@/lib/item-search";
 import { playClickSound } from "@/lib/sound-fx";
@@ -245,13 +246,17 @@ export default function CommandPalette({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-surface border border-studio-neutral-200/80 flex items-center justify-center shrink-0 shadow-xs">
+                    <div className="w-8 h-8 rounded-xl bg-surface border border-studio-neutral-200/80 flex items-center justify-center shrink-0 shadow-xs overflow-hidden p-1">
                       {isAction ? (
                         entry.icon
                       ) : (
-                        <span className="font-phudu font-bold text-xs text-studio-blue">
-                          {entry.title.charAt(0).toUpperCase()}
-                        </span>
+                        <ToolIcon
+                          id={entry.id}
+                          title={entry.title}
+                          src={entry.image}
+                          size={24}
+                          eager
+                        />
                       )}
                     </div>
                     <div className="min-w-0">

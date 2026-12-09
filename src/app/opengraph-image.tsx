@@ -188,7 +188,7 @@ export default async function Image() {
             }}
           >
             A high-taste catalog of useful websites, desktop apps, and CLI scripts.
-            Handpicked daily with zero sponsored noise.
+            Handpicked with zero sponsored noise.
           </div>
         </div>
 

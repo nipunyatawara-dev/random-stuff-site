@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { memo } from "react";
 import { ArrowUpRight, Check, ExternalLink, Github, Heart } from "lucide-react";
 import type { Item } from "@/data/items";
 import { getVisiblePlatformTags } from "@/lib/platform-tags";
 import { playClickSound } from "@/lib/sound-fx";
+import ToolIcon from "./ToolIcon";
 
 type DirectoryCardProps = {
   item: Item;
@@ -25,11 +25,12 @@ const DirectoryCard = memo(function DirectoryCard({
 }: DirectoryCardProps) {
   const visibleTags = getVisiblePlatformTags(item);
   const domain = item.domain ?? "";
+  const primaryHref = item.linkUnavailable ? undefined : item.website || item.github;
 
   return (
     <div
       onClick={() => onPreview(item)}
-      className="directory-card group relative bg-surface rounded-[20px] sm:rounded-[24px] p-4 sm:p-5 md:p-6 shadow-studio-card border border-studio-neutral-100/90 hover:border-[#82CCFF]/80 hover:-translate-y-0.5 transition-[border-color,transform] duration-200 flex flex-col justify-between h-full overflow-hidden select-none cursor-pointer"
+      className="directory-card group relative bg-tile hover:bg-tile-hover rounded-[20px] sm:rounded-[24px] p-4 sm:p-5 md:p-6 shadow-studio-tile border border-tile-border hover:border-[#82CCFF]/80 hover:-translate-y-0.5 transition-[background-color,border-color,transform] duration-200 flex flex-col justify-between h-full overflow-hidden select-none cursor-pointer"
     >
       <button type="button" className="sr-only preview-trigger" aria-haspopup="dialog">
         View details for {item.title}
@@ -37,23 +38,14 @@ const DirectoryCard = memo(function DirectoryCard({
       <div>
         {/* Top Row: Avatar Icon + Category / New badges */}
         <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="w-11 h-11 rounded-2xl bg-canvas border border-studio-neutral-200/80 flex items-center justify-center overflow-hidden shrink-0 shadow-xs relative">
-            {item.image ? (
-              <Image
-                src={item.image}
-                alt={item.title}
-                width={44}
-                height={44}
-                loading={eagerImage ? "eager" : "lazy"}
-                decoding="async"
-                unoptimized
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="font-phudu font-bold text-base text-studio-blue">
-                {item.title.charAt(0).toUpperCase()}
-              </span>
-            )}
+          <div className="w-11 h-11 rounded-2xl bg-canvas border border-studio-neutral-200/80 flex items-center justify-center overflow-hidden shrink-0 shadow-xs relative p-1.5">
+            <ToolIcon
+              id={item.id}
+              title={item.title}
+              src={item.image}
+              size={36}
+              eager={eagerImage}
+            />
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -71,14 +63,14 @@ const DirectoryCard = memo(function DirectoryCard({
         {/* Title and Domain */}
         <div className="mb-2">
           <a
-            href={item.linkUnavailable ? undefined : item.website || item.github}
+            href={primaryHref}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
             className="font-phudu text-lg font-bold text-studio-navy group-hover:text-studio-blue active:text-studio-blue transition-colors inline-flex items-center gap-1.5 tracking-tight"
           >
             <span className="line-clamp-1">{item.title}</span>
-            <ArrowUpRight className="w-4 h-4 text-studio-neutral-400 group-hover:text-studio-blue group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+            <ArrowUpRight className="w-4 h-4 text-studio-neutral-400 group-hover:text-studio-blue group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-[color,transform] duration-200 shrink-0" />
           </a>
 
           {domain && (
@@ -109,7 +101,7 @@ const DirectoryCard = memo(function DirectoryCard({
       </div>
 
       {/* Footer Row: Source Button + Favorite + Launch */}
-      <div className="pt-3 border-t border-studio-neutral-100 flex items-center justify-between gap-2">
+      <div className="pt-3 border-t border-tile-border/80 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {item.github && (
             <a
@@ -134,7 +126,7 @@ const DirectoryCard = memo(function DirectoryCard({
                 e.stopPropagation();
                 onSelectFavorite(item.id);
               }}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                 isSelected
                   ? "bg-[#14334D] text-white"
                   : "bg-studio-neutral-100 text-studio-neutral-400 hover:bg-studio-neutral-200"
@@ -151,7 +143,7 @@ const DirectoryCard = memo(function DirectoryCard({
               playClickSound();
               toggleFavorite(item.id);
             }}
-            className="p-2.5 min-w-[38px] min-h-[38px] rounded-full bg-canvas hover:bg-studio-red-50 text-studio-neutral-400 hover:text-red-500 transition-all cursor-pointer group/fav flex items-center justify-center touch-manipulation"
+            className="p-2.5 min-w-[38px] min-h-[38px] rounded-full bg-canvas hover:bg-studio-red-50 text-studio-neutral-400 hover:text-red-500 transition-colors cursor-pointer group/fav flex items-center justify-center touch-manipulation"
             aria-label={isFav ? "Remove from favorites" : "Add to favorites"}
             aria-pressed={isFav}
           >
@@ -163,12 +155,12 @@ const DirectoryCard = memo(function DirectoryCard({
           </button>
 
           <a
-            href={item.linkUnavailable ? undefined : item.website || item.github}
+            href={primaryHref}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="p-2.5 min-w-[38px] min-h-[38px] rounded-full bg-canvas hover:bg-[#007BE5] text-studio-neutral-500 hover:text-white transition-all cursor-pointer flex items-center justify-center touch-manipulation"
-            title={item.website ? "Visit Website" : "Open Tool"}
+            className="p-2.5 min-w-[38px] min-h-[38px] rounded-full bg-canvas hover:bg-[#007BE5] text-studio-neutral-500 hover:text-white transition-colors cursor-pointer flex items-center justify-center touch-manipulation"
+            title={item.website ? "Visit Website" : "Open on GitHub"}
           >
             <ExternalLink className="w-4 h-4" />
           </a>

@@ -51,6 +51,60 @@ const legacyStackIds: Record<string, string[]> = {
   ],
 };
 
+export type ToolCategorySlug = "software" | "website" | "script";
+
+const CATEGORY_TO_SLUG: Record<string, ToolCategorySlug> = {
+  Softwares: "software",
+  Websites: "website",
+  Scripts: "script",
+};
+
+const SLUG_TO_CATEGORY: Record<string, string> = {
+  software: "Softwares",
+  softwares: "Softwares",
+  website: "Websites",
+  websites: "Websites",
+  script: "Scripts",
+  scripts: "Scripts",
+};
+
+export function getToolCategorySlug(category: string): ToolCategorySlug {
+  return CATEGORY_TO_SLUG[category] ?? "software";
+}
+
+export function getToolSlug(item: Pick<Item, "id">): string {
+  return item.id.replace(/^(softwares|websites|scripts)-/, "");
+}
+
+export function getToolCleanPath(item: Pick<Item, "id" | "category">): string {
+  return `/${getToolCategorySlug(item.category)}/${getToolSlug(item)}`;
+}
+
+export function findToolByCleanPath(
+  pathname: string,
+  items: readonly Item[],
+): Item | null {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length !== 2) return null;
+  const category = SLUG_TO_CATEGORY[parts[0].toLowerCase()];
+  if (!category) return null;
+  let slug = parts[1];
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    return null;
+  }
+  const normalized = slug.toLowerCase();
+  return (
+    items.find(
+      (item) =>
+        item.category === category &&
+        (getToolSlug(item).toLowerCase() === normalized ||
+          item.id.toLowerCase() === normalized),
+    ) ?? null
+  );
+}
+
 export function readCatalogUrl(url: URL, items: readonly Item[]) {
   const params = url.searchParams;
   const stackId =
@@ -74,6 +128,7 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
       ) ?? null;
   }
   const category = params.get("category") ?? "all";
+  const cleanTool = findToolByCleanPath(url.pathname, items);
   const toolId =
     params.get("tool") ||
     (!url.hash.startsWith("#stack=") ? url.hash.slice(1) : null);
@@ -96,7 +151,7 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
       ? (params.get("tag") ?? "all")
       : "all",
     stack,
-    tool: items.find((item) => item.id === toolId) ?? null,
+    tool: cleanTool ?? items.find((item) => item.id === toolId) ?? null,
   };
 }
 

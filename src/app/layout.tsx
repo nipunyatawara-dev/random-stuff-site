@@ -3,6 +3,7 @@ import { Inter, Phudu, Caveat, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import StorageNotice from "@/components/StorageNotice";
 import ColorModeController from "@/components/ColorModeController";
+import CustomScrollbar from "@/components/CustomScrollbar";
 import { COLOR_MODE_INIT_SCRIPT } from "@/lib/color-mode";
 import { CATALOG_IDS } from "@/data/catalog-ids";
 
@@ -39,8 +40,8 @@ const catalogDescription = `Directory of ${CATALOG_IDS.length} handpicked websit
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Random Stuff - Curated Tools & Scripts Directory",
-    template: "%s | Random Stuff",
+    default: "RANDOM STUFF",
+    template: "%s | RANDOM STUFF",
   },
   description: catalogDescription,
   manifest: "/manifest.webmanifest",
@@ -85,6 +86,7 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased bg-canvas text-studio-navy min-h-screen selection:bg-[#9DF71F] selection:text-studio-ink">
         <ColorModeController />
+        <CustomScrollbar />
         <StorageNotice />
         <a className="skip-link" href="#main-content">
           Skip to main content

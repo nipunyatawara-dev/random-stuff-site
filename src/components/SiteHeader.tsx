@@ -4,7 +4,7 @@ import { OtterLogo } from "./studio/Icons";
 import ColorModeToggle from "./ColorModeToggle";
 export default function SiteHeader() {
   return (
-<header className="sticky top-0 z-40 bg-canvas/85 backdrop-blur-md border-b border-border-subtle px-4 md:px-8 py-3 select-none">
+<header className="sticky top-0 z-40 bg-canvas border-b border-border-subtle px-4 md:px-8 py-3 select-none">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 group">
             <OtterLogo size={32} />

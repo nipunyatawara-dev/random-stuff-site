@@ -17,6 +17,9 @@
   --color-canvas-subtle: var(--studio-canvas-subtle);
   --color-surface: var(--studio-surface);
   --color-surface-soft: var(--studio-surface-soft);
+  --color-tile: var(--studio-tile);
+  --color-tile-hover: var(--studio-tile-hover);
+  --color-tile-border: var(--studio-tile-border);
   --color-border-subtle: var(--studio-border-subtle);
   --color-studio-navy: var(--studio-navy);
   --color-studio-slate: var(--studio-slate);
@@ -54,6 +57,12 @@
   --studio-canvas-subtle: #E8ECEF;
   --studio-surface: #FFFFFF;
   --studio-surface-soft: #FAFCFD;
+  --studio-tile: #FFFFFF;
+  --studio-tile-hover: #FFFFFF;
+  --studio-tile-border: rgba(20, 51, 77, 0.08);
+  --studio-tile-highlight: rgba(255, 255, 255, 0.9);
+  --studio-tile-shadow-a: rgba(181, 186, 203, 0.28);
+  --studio-tile-shadow-b: rgba(181, 187, 203, 0.16);
   --studio-border-subtle: #D6DCE1;
   --studio-navy: #14334D;
   --studio-slate: #304F67;
@@ -100,28 +109,34 @@
   --surface: var(--studio-surface);
 }
 :root[data-color-mode="dark"] {
-  --studio-canvas: #0D1622;
-  --studio-canvas-subtle: #1A293A;
-  --studio-surface: #152232;
-  --studio-surface-soft: #111D2B;
-  --studio-border-subtle: #34465B;
-  --studio-navy: #E7EFF7;
-  --studio-slate: #D0DFEB;
+  --studio-canvas: #09111B;
+  --studio-canvas-subtle: #142233;
+  --studio-surface: #101C2B;
+  --studio-surface-soft: #0C1623;
+  --studio-tile: #18283C;
+  --studio-tile-hover: #1D3048;
+  --studio-tile-border: #2C435E;
+  --studio-tile-highlight: rgba(186, 220, 255, 0.09);
+  --studio-tile-shadow-a: rgba(0, 0, 0, 0.45);
+  --studio-tile-shadow-b: rgba(0, 0, 0, 0.5);
+  --studio-border-subtle: #2C4159;
+  --studio-navy: #EBF2FA;
+  --studio-slate: #D3E1EE;
   --studio-label: #C4D4E3;
   --studio-muted: #AEBFD0;
   --studio-light-muted: #8DA1B7;
   --studio-blue: #74BAFF;
-  --studio-image-canvas: #1A2A3D;
-  --studio-blue-wash: #142D46;
-  --studio-blue-tint: #1C3C5A;
+  --studio-image-canvas: #162538;
+  --studio-blue-wash: #14304C;
+  --studio-blue-tint: #1B3E60;
   --studio-success: #112D23;
-  --studio-border-hover: #526B85;
+  --studio-border-hover: #52708F;
   --studio-scrollbar: #3E5269;
   --studio-scrollbar-hover: #627E9A;
-  --studio-neutral-50: #1C2C3E;
-  --studio-neutral-100: #203044;
-  --studio-neutral-200: #2B3D51;
-  --studio-neutral-300: #40576F;
+  --studio-neutral-50: #1A2B3F;
+  --studio-neutral-100: #22354C;
+  --studio-neutral-200: #2A3F57;
+  --studio-neutral-300: #405872;
   --studio-neutral-400: #91A6BC;
   --studio-neutral-500: #A6B9CC;
   --studio-neutral-600: #BACADD;
@@ -147,28 +162,34 @@
 /* System preference also works before scripts run or with JavaScript disabled. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-color-mode="light"]) {
-  --studio-canvas: #0D1622;
-  --studio-canvas-subtle: #1A293A;
-  --studio-surface: #152232;
-  --studio-surface-soft: #111D2B;
-  --studio-border-subtle: #34465B;
-  --studio-navy: #E7EFF7;
-  --studio-slate: #D0DFEB;
+  --studio-canvas: #09111B;
+  --studio-canvas-subtle: #142233;
+  --studio-surface: #101C2B;
+  --studio-surface-soft: #0C1623;
+  --studio-tile: #18283C;
+  --studio-tile-hover: #1D3048;
+  --studio-tile-border: #2C435E;
+  --studio-tile-highlight: rgba(186, 220, 255, 0.09);
+  --studio-tile-shadow-a: rgba(0, 0, 0, 0.45);
+  --studio-tile-shadow-b: rgba(0, 0, 0, 0.5);
+  --studio-border-subtle: #2C4159;
+  --studio-navy: #EBF2FA;
+  --studio-slate: #D3E1EE;
   --studio-label: #C4D4E3;
   --studio-muted: #AEBFD0;
   --studio-light-muted: #8DA1B7;
   --studio-blue: #74BAFF;
-  --studio-image-canvas: #1A2A3D;
-  --studio-blue-wash: #142D46;
-  --studio-blue-tint: #1C3C5A;
+  --studio-image-canvas: #162538;
+  --studio-blue-wash: #14304C;
+  --studio-blue-tint: #1B3E60;
   --studio-success: #112D23;
-  --studio-border-hover: #526B85;
+  --studio-border-hover: #52708F;
   --studio-scrollbar: #3E5269;
   --studio-scrollbar-hover: #627E9A;
-  --studio-neutral-50: #1C2C3E;
-  --studio-neutral-100: #203044;
-  --studio-neutral-200: #2B3D51;
-  --studio-neutral-300: #40576F;
+  --studio-neutral-50: #1A2B3F;
+  --studio-neutral-100: #22354C;
+  --studio-neutral-200: #2A3F57;
+  --studio-neutral-300: #405872;
   --studio-neutral-400: #91A6BC;
   --studio-neutral-500: #A6B9CC;
   --studio-neutral-600: #BACADD;
@@ -201,6 +222,22 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* On desktop fine-pointer devices, CustomScrollbar replaces the native gutter so
+   opening modals never removes a scrollbar gutter or shifts centered content. */
+@media (min-width: 768px) and (pointer: fine) {
+  html,
+  body {
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
 body::-webkit-scrollbar,
 html::-webkit-scrollbar {
   width: 7px;
@@ -221,6 +258,78 @@ html::-webkit-scrollbar-thumb {
 body::-webkit-scrollbar-thumb:hover,
 html::-webkit-scrollbar-thumb:hover {
   background: var(--studio-scrollbar-hover);
+}
+
+/* Synchronized top-to-bottom theme curtain wipe via View Transitions API */
+html.theme-wiping *,
+html.theme-wiping *::before,
+html.theme-wiping *::after {
+  transition: none !important;
+}
+
+.theme-wipe-line {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  z-index: 99999;
+  view-transition-name: theme-wipe-line;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(116, 186, 255, 0.75) 20%,
+    rgba(157, 247, 31, 0.9) 50%,
+    rgba(116, 186, 255, 0.75) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px 2px rgba(116, 186, 255, 0.45);
+}
+
+.theme-wipe-line[data-target-mode="light"] {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 123, 229, 0.55) 20%,
+    rgba(137, 224, 15, 0.75) 50%,
+    rgba(0, 123, 229, 0.55) 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px 2px rgba(0, 123, 229, 0.25);
+}
+
+@keyframes theme-curtain-wipe {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+::view-transition-old(root) {
+  animation: none;
+  z-index: 1;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  mix-blend-mode: normal;
+  animation: theme-curtain-wipe 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-group(theme-wipe-line) {
+  z-index: 3;
+  animation-duration: 680ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(theme-wipe-line),
+::view-transition-new(theme-wipe-line) {
+  animation: none;
+  height: 100%;
 }
 
 /* Custom studio layered elevation & tactile 3D shadows */
@@ -303,6 +412,14 @@ html::-webkit-scrollbar-thumb:hover {
     0px 78.26px 22.17px 0px rgb(var(--studio-shadow-card-c) / 0.01);
 }
 
+/* Lighter 2-layer elevation + crisp specular top highlight for directory tiles */
+.shadow-studio-tile {
+  box-shadow:
+    0px 1.5px 4px 0px var(--studio-tile-shadow-a),
+    0px 12px 24px -8px var(--studio-tile-shadow-b),
+    inset 0px 1px 0px 0px var(--studio-tile-highlight);
+}
+
 .shadow-studio-polaroid {
   box-shadow:
     0px 1.1px 2.75px 0px rgb(var(--studio-shadow-card-b) / 0.31),
@@ -369,15 +486,10 @@ html.lenis,
   pointer-events: none;
 }
 
-/* Skip painting off-screen directory entries while preserving their layout */
+/* Isolate card layout & style without deferring paint (which causes viewport-edge pop-in jank) */
 .directory-card,
 .mobile-directory-card {
-  content-visibility: auto;
-  contain: layout paint style;
-}
-
-.directory-card {
-  contain-intrinsic-size: auto 240px;
+  contain: layout style;
 }
 
 /* Hide scrollbar while preserving smooth touch scroll */

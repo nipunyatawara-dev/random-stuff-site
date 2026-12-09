@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 18">
+  <!-- the Velvet UI brand waveform: 6 bars, 3px wide, 2px gap,
+       mirror-centered, bell envelope 0.18 + 0.82·sin(πx)^1.4 -->
+  <g fill="#1a1a1d">
+    <rect x="0"  y="6.25" width="3" height="5.5"  rx="1.5"/>
+    <rect x="5"  y="2.85" width="3" height="12.3" rx="1.5"/>
+    <rect x="10" y="0.35" width="3" height="17.3" rx="1.5"/>
+    <rect x="15" y="0.35" width="3" height="17.3" rx="1.5"/>
+    <rect x="20" y="2.85" width="3" height="12.3" rx="1.5"/>
+    <rect x="25" y="6.25" width="3" height="5.5"  rx="1.5"/>
+  </g>
+</svg>

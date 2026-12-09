@@ -75,6 +75,7 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
         href={href}
         target={target}
         rel={target === "_blank" ? rel || "noopener noreferrer" : rel}
+        tabIndex={props.tabIndex}
         className={`inline-flex items-center justify-center rounded-full cursor-pointer font-sans no-underline ${sizeClasses} ${variantClasses} ${variant === "accent-lime" ? "studio-art" : ""} ${className}`}
       >
         {content}
