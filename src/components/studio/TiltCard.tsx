@@ -32,6 +32,7 @@ export const TiltCard: React.FC<TiltCardProps> = ({
     rotateX,
     rotateY,
     glareBackground,
+    handleMouseEnter,
     handleMouseMove,
     handleMouseLeave,
   } = useTiltCard({ maxTilt: 12 });
@@ -81,6 +82,7 @@ export const TiltCard: React.FC<TiltCardProps> = ({
           }
         }}
         onClick={onClick}
+        onMouseEnter={handleMouseEnter}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         style={{

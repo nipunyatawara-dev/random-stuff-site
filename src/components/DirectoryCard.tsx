@@ -13,6 +13,7 @@ type DirectoryCardProps = {
   isFav: boolean;
   isSelected: boolean;
   isSelectionMode: boolean;
+  eagerImage?: boolean;
   onPreview: (item: Item) => void;
   onSelectFavorite: (id: string) => void;
   toggleFavorite: (id: string) => void;
@@ -20,24 +21,15 @@ type DirectoryCardProps = {
 
 // Keep unchanged cards out of search-input, modal, and favorites rerenders.
 const DirectoryCard = memo(function DirectoryCard({
-  item, isNew, isFav, isSelected, isSelectionMode, onPreview, onSelectFavorite, toggleFavorite,
+  item, isNew, isFav, isSelected, isSelectionMode, eagerImage = false, onPreview, onSelectFavorite, toggleFavorite,
 }: DirectoryCardProps) {
   const visibleTags = getVisiblePlatformTags(item);
-  let domain = "";
-  try {
-    const rawUrl = item.website || item.github;
-    if (rawUrl) {
-      const u = new URL(rawUrl);
-      domain = u.hostname.replace(/^www\./, "");
-    }
-  } catch {
-    domain = "";
-  }
+  const domain = item.domain ?? "";
 
   return (
     <div
       onClick={() => onPreview(item)}
-      className="directory-card group relative bg-surface rounded-[20px] sm:rounded-[24px] p-4 sm:p-5 md:p-6 shadow-studio-card border border-studio-neutral-100/90 hover:border-[#82CCFF]/70 hover:shadow-xl transition-all duration-300 flex flex-col justify-between h-full overflow-hidden select-none cursor-pointer"
+      className="directory-card group relative bg-surface rounded-[20px] sm:rounded-[24px] p-4 sm:p-5 md:p-6 shadow-studio-card border border-studio-neutral-100/90 hover:border-[#82CCFF]/80 hover:-translate-y-0.5 transition-[border-color,transform] duration-200 flex flex-col justify-between h-full overflow-hidden select-none cursor-pointer"
     >
       <button type="button" className="sr-only preview-trigger" aria-haspopup="dialog">
         View details for {item.title}
@@ -52,6 +44,8 @@ const DirectoryCard = memo(function DirectoryCard({
                 alt={item.title}
                 width={44}
                 height={44}
+                loading={eagerImage ? "eager" : "lazy"}
+                decoding="async"
                 unoptimized
                 className="w-full h-full object-cover"
               />

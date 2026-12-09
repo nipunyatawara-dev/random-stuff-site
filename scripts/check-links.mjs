@@ -1,6 +1,6 @@
-import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { readCatalog } from "./catalog-data.mjs";
+import { readAllCatalogItems } from "./catalog-data.mjs";
 
 export function classifyLinkStatus(status) {
   if (status >= 200 && status < 400) return "ok";
@@ -23,7 +23,7 @@ export async function checkLink(url, fetcher = fetch) {
 }
 
 async function main() {
-  const items = readCatalog(readFileSync(new URL("../src/data/items.ts", import.meta.url), "utf8"));
+  const items = readAllCatalogItems();
   const owners = new Map();
   for (const item of items) for (const url of item.linkUnavailable ? [] : [item.website, item.github]) {
     if (!url) continue;

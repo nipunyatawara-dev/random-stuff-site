@@ -66,10 +66,22 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
       }`}
       aria-label="Loading site"
     >
-      {/* Ambient background studio lighting */}
+      {/* Ambient background studio lighting (radial gradients avoid heavy GPU blur passes) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full bg-gradient-to-b from-[#82CCFF]/25 via-[#9DF71F]/15 to-transparent blur-3xl" />
-        <div className="absolute bottom-10 right-10 w-72 h-72 rounded-full bg-[#82CCFF]/15 blur-2xl" />
+        <div
+          className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(130, 204, 255, 0.24) 0%, rgba(157, 247, 31, 0.12) 45%, transparent 72%)",
+          }}
+        />
+        <div
+          className="absolute bottom-6 right-6 w-80 h-80 rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(130, 204, 255, 0.16) 0%, transparent 70%)",
+          }}
+        />
       </div>
 
       {/* Centerpiece Studio Stage: Otter & Progress Bar Only */}
@@ -248,8 +260,8 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
         >
           <div className="relative w-full h-2.5 sm:h-3 bg-surface rounded-full p-0.5 border border-border-subtle/80 shadow-[0px_1px_2px_rgba(0,0,0,0.06),inset_0_1px_2px_rgba(0,0,0,0.08)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#007BE5] via-[#82CCFF] to-[#89E00F]"
-              style={{ width: `${progress.percent}%` }}
+              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#007BE5] via-[#82CCFF] to-[#89E00F] transition-transform duration-150 ease-out"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, progress.percent / 100))})` }}
             />
           </div>
         </div>

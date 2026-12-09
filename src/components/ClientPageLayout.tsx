@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import type { Item } from "@/data/items";
@@ -34,6 +34,8 @@ import { scrollToY, lockPageScroll } from "@/lib/lenis";
 import { isSoundEnabled, toggleSound } from "@/lib/sound-fx";
 const RandomRouletteModal = dynamic(() => import("./RandomRouletteModal"));
 const CompareModal = dynamic(() => import("./CompareModal"));
+
+const INTRO_SEEN_KEY = "random-stuff-intro-seen";
 
 export default function ClientPageLayout({ items }: { items: Item[] }) {
   const router = useRouter();
@@ -84,8 +86,17 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     window.scrollTo(0, 0);
   }, []);
 
-  // Recheck readiness on every page load, including cached and returning visits.
+  // Show the loading screen once per browser session so repeat loads feel instant.
   useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1") {
+        setIsLoadingScreenVisible(false);
+        setIsIntroDismissing(false);
+        return;
+      }
+    } catch {
+      // sessionStorage may be unavailable in strict privacy modes.
+    }
     const tracker = trackPageLoading(document, window, setLoadingProgress);
     loadingTrackerRef.current = tracker;
     if (catalogReadyRef.current) tracker.markCatalogReady();
@@ -96,6 +107,11 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   }, []);
 
   const handleLoadingComplete = () => {
+    try {
+      window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+    } catch {
+      // Ignore storage failures.
+    }
     setIsLoadingScreenVisible(false);
     setIsIntroDismissing(false);
   };
@@ -118,39 +134,29 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     scrollToCatalog();
   };
 
-  const navItems = [
-    { id: "all", label: "Explore All Tools", icon: <Compass className="w-4 h-4" />, count: items.length },
-    {
-      id: "Websites",
-      label: "Websites",
-      icon: <Globe className="w-4 h-4" />,
-      count: items.filter((i) => i.category === "Websites").length,
-    },
-    {
-      id: "Softwares",
-      label: "Software",
-      icon: <Monitor className="w-4 h-4" />,
-      count: items.filter((i) => i.category === "Softwares").length,
-    },
-    {
-      id: "Scripts",
-      label: "Scripts & CLI",
-      icon: <Terminal className="w-4 h-4" />,
-      count: items.filter((i) => i.category === "Scripts").length,
-    },
-    {
-      id: "stacks",
-      label: "Curated Stacks",
-      icon: <Layers className="w-4 h-4" />,
-      badge: "Featured",
-    },
-    {
-      id: "favorites",
-      label: "My Favorites",
-      icon: <Heart className="w-4 h-4" />,
-      count: favorites.length,
-    },
-  ];
+  const categoryCounts = useMemo(() => {
+    let websites = 0;
+    let softwares = 0;
+    let scripts = 0;
+    for (const item of items) {
+      if (item.category === "Websites") websites++;
+      else if (item.category === "Softwares") softwares++;
+      else if (item.category === "Scripts") scripts++;
+    }
+    return { websites, softwares, scripts };
+  }, [items]);
+
+  const navItems = useMemo(
+    () => [
+      { id: "all", label: "Explore All Tools", icon: <Compass className="w-4 h-4" />, count: items.length },
+      { id: "Websites", label: "Websites", icon: <Globe className="w-4 h-4" />, count: categoryCounts.websites },
+      { id: "Softwares", label: "Software", icon: <Monitor className="w-4 h-4" />, count: categoryCounts.softwares },
+      { id: "Scripts", label: "Scripts & CLI", icon: <Terminal className="w-4 h-4" />, count: categoryCounts.scripts },
+      { id: "stacks", label: "Curated Stacks", icon: <Layers className="w-4 h-4" />, badge: "Featured" },
+      { id: "favorites", label: "My Favorites", icon: <Heart className="w-4 h-4" />, count: favorites.length },
+    ],
+    [items.length, categoryCounts, favorites.length],
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-studio-navy font-sans antialiased flex flex-col selection:bg-[#9DF71F] selection:text-studio-ink">
@@ -166,7 +172,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
       </AnimatePresence>
 
       {/* Top Global Studio Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-canvas/85 backdrop-blur-md border-b border-border-subtle px-4 md:px-8 py-3 select-none">
+      <header className="sticky top-0 z-40 bg-canvas/92 backdrop-blur-xs border-b border-border-subtle px-4 md:px-8 py-3 select-none">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
           <div
             className="flex items-center gap-3 text-left"

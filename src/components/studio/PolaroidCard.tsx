@@ -33,9 +33,9 @@ export const PolaroidCard: React.FC<PolaroidCardProps> = ({
         }
       }}
       style={{
-        transform: `rotate(${rotation}deg)`,
-      }}
-      className={`relative inline-block bg-surface p-3 pb-5 rounded-2xl shadow-studio-polaroid border border-black/5 transition-all duration-300 hover:rotate-0 hover:scale-105 hover:z-20 cursor-pointer select-none ${className}`}
+        "--polaroid-rot": `${rotation}deg`,
+      } as React.CSSProperties}
+      className={`studio-polaroid relative inline-block bg-surface p-3 pb-5 rounded-2xl shadow-studio-polaroid border border-black/5 hover:z-20 cursor-pointer select-none ${className}`}
     >
       {/* Decorative Physical Fasteners */}
       {pinType === 'red-pin' && (

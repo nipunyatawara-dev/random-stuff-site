@@ -4,7 +4,7 @@ import "./globals.css";
 import StorageNotice from "@/components/StorageNotice";
 import ColorModeController from "@/components/ColorModeController";
 import { COLOR_MODE_INIT_SCRIPT } from "@/lib/color-mode";
-import { items } from "@/data/items";
+import { CATALOG_IDS } from "@/data/catalog-ids";
 
 import { SITE_URL } from "@/lib/site";
 import PrivacySpeedInsights from "@/components/PrivacySpeedInsights";
@@ -19,7 +19,7 @@ const phudu = Phudu({
   subsets: ["latin"],
   variable: "--font-phudu",
   display: "swap",
-  weight: ["400", "500", "600", "700", "800", "900"],
+  weight: ["700", "800", "900"],
 });
 
 const caveat = Caveat({
@@ -34,7 +34,7 @@ const mono = JetBrains_Mono({
   display: "swap",
 });
 
-const catalogDescription = `Directory of ${items.length} handpicked websites, desktop apps, and CLI scripts for builders and creators.`;
+const catalogDescription = `Directory of ${CATALOG_IDS.length} handpicked websites, desktop apps, and CLI scripts for builders and creators.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

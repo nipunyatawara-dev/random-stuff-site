@@ -19,6 +19,7 @@ export function useTiltCard({
   mass = 0.5,
 }: UseTiltCardOptions = {}) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const rectRef = useRef<DOMRect | null>(null);
 
   // Normalized mouse coordinates: -0.5 to 0.5
   const mouseX = useMotionValue(0);
@@ -38,10 +39,18 @@ export function useTiltCard({
 
   const glareBackground = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255, 255, 255, 0.25) 0%, transparent 65%)`;
 
+  const handleMouseEnter = () => {
+    const card = cardRef.current;
+    if (card) {
+      rectRef.current = card.getBoundingClientRect();
+    }
+  };
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const card = cardRef.current;
     if (!card) return;
-    const rect = card.getBoundingClientRect();
+    const rect = rectRef.current ?? card.getBoundingClientRect();
+    rectRef.current = rect;
     const normalizedX = (e.clientX - rect.left) / rect.width - 0.5;
     const normalizedY = (e.clientY - rect.top) / rect.height - 0.5;
     mouseX.set(normalizedX);
@@ -49,6 +58,7 @@ export function useTiltCard({
   };
 
   const handleMouseLeave = () => {
+    rectRef.current = null;
     mouseX.set(0);
     mouseY.set(0);
   };
@@ -58,6 +68,7 @@ export function useTiltCard({
     rotateX,
     rotateY,
     glareBackground,
+    handleMouseEnter,
     handleMouseMove,
     handleMouseLeave,
   };

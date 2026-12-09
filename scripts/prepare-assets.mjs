@@ -1,11 +1,9 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { readCatalog } from "./catalog-data.mjs";
-const source = readFileSync(
-  new URL("../src/data/items.ts", import.meta.url),
-  "utf8",
-);
-const items = readCatalog(source);
+import { readAllCatalogItems, readCatalogSources } from "./catalog-data.mjs";
+
+const catalogSource = readCatalogSources().join("\n");
+const items = readAllCatalogItems();
 mkdirSync("public/tool-icons", { recursive: true });
 const colors = ["#CCE8FF", "#DDF0CC", "#E1E5F0", "#F0E4D8"];
 for (const item of items) {
@@ -28,7 +26,7 @@ for (const item of items) {
 }
 const version = createHash("sha256")
   .update(
-    source +
+    catalogSource +
       readFileSync("package-lock.json") +
       readFileSync("src/service-worker.js"),
   )

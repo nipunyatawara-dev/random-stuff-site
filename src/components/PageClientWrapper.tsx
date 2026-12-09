@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Lenis from "lenis";
 import { clearLenisInstance, setLenisInstance } from "@/lib/lenis";
 
 export default function PageClientWrapper({ children }: { children: React.ReactNode }) {
-  const [isMobile, setIsMobile] = useState<boolean | null>(null);
-
   // Defer offline precaching until the page's initial resources have loaded.
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -34,53 +32,75 @@ export default function PageClientWrapper({ children }: { children: React.ReactN
     }
   }, []);
 
-  // Detect mobile on mount for Lenis config (avoids SSR hydration mismatch for logic)
+  // Desktop-only Lenis smooth scrolling with an idle-stopping rAF loop.
+  // Touch / mobile devices keep native OS momentum scrolling.
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px)");
-    setIsMobile(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  // Lenis smooth scrolling for tactile flow
-  useEffect(() => {
-    if (isMobile === null) return;
-
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
+    const isTouchOrMobile =
+      window.matchMedia("(pointer: coarse)").matches ||
+      window.matchMedia("(max-width: 767px)").matches;
+    if (prefersReducedMotion || isTouchOrMobile) {
       return;
     }
 
     const lenis = new Lenis({
-      lerp: isMobile ? 0.1 : 0.08,
+      lerp: 0.09,
       smoothWheel: true,
       wheelMultiplier: 0.95,
-      touchMultiplier: 1.2,
       syncTouch: false,
     });
-    setLenisInstance(lenis);
 
-    let rafId: number;
-    function raf(time: number) {
+    let rafId: number | null = null;
+    let idleFrames = 0;
+
+    const tick = (time: number) => {
       lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-    rafId = requestAnimationFrame(raf);
+      const isMoving = lenis.isScrolling || Math.abs(lenis.velocity) > 0.01;
+      idleFrames = isMoving ? 0 : idleFrames + 1;
+      if (idleFrames < 8 && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const wake = () => {
+      idleFrames = 0;
+      if (rafId === null && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    setLenisInstance(lenis, wake);
 
     const onVisibilityChange = () => {
-      cancelAnimationFrame(rafId);
-      if (!document.hidden) rafId = requestAnimationFrame(raf);
+      if (document.hidden) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        wake();
+      }
     };
+
+    window.addEventListener("wheel", wake, { passive: true });
+    window.addEventListener("scroll", wake, { passive: true });
+    window.addEventListener("keydown", wake, { passive: true });
+    window.addEventListener("resize", wake, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       clearLenisInstance(lenis);
       lenis.destroy();
-      cancelAnimationFrame(rafId);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("wheel", wake);
+      window.removeEventListener("scroll", wake);
+      window.removeEventListener("keydown", wake);
+      window.removeEventListener("resize", wake);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [isMobile]);
+  }, []);
 
   return <>{children}</>;
 }

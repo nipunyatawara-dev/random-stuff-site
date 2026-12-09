@@ -49,13 +49,13 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
 
   const variantClasses = {
     'primary-light':
-      'bg-canvas text-studio-slate border border-border-subtle shadow-studio-button hover:bg-surface hover:border-studio-border-hover active:translate-y-0.5 transition-all duration-200',
+      'bg-canvas text-studio-slate border border-border-subtle shadow-studio-button hover:bg-surface hover:border-studio-border-hover active:translate-y-0.5 transition-[background-color,border-color,color,box-shadow] duration-200',
     'primary-dark':
-      'bg-[#304F67] text-white border border-[#14334D] shadow-studio-button-dark hover:bg-[#253f54] active:translate-y-0.5 transition-all duration-200',
+      'bg-[#304F67] text-white border border-[#14334D] shadow-studio-button-dark hover:bg-[#253f54] active:translate-y-0.5 transition-[background-color,border-color,color,box-shadow] duration-200',
     'accent-lime':
-      'bg-gradient-to-r from-[#9DF71F] to-[#89E00F] text-studio-ink font-bold border border-[#7ECC0C] shadow-studio-button-lime hover:brightness-105 active:translate-y-0.5 transition-all duration-200',
+      'bg-gradient-to-r from-[#9DF71F] to-[#89E00F] text-studio-ink font-bold border border-[#7ECC0C] shadow-studio-button-lime hover:brightness-105 active:translate-y-0.5 transition-[filter,border-color,box-shadow] duration-200',
     'ghost':
-      'bg-transparent text-studio-muted border border-transparent hover:bg-black/5 active:translate-y-0.5 transition-all duration-200',
+      'bg-transparent text-studio-muted border border-transparent hover:bg-black/5 active:translate-y-0.5 transition-[background-color,color] duration-200',
   }[variant];
 
   const content = (
