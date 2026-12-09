@@ -2,38 +2,145 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import ColorModeToggle from "@/components/ColorModeToggle";
-import { ArrowLeft, CheckCircle2, AlertCircle, Send } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-  OtterLogo,
-  MagneticButton,
-  PolaroidCard,
-  InlineBadge,
-} from "@/components/studio";
+  AlertCircle,
+  ArrowUpRight,
+  Check,
+  ExternalLink,
+  Github,
+  Globe,
+  Heart,
+  Monitor,
+  Terminal,
+} from "lucide-react";
+import SiteHeader from "@/components/SiteHeader";
+import { InlineBadge, MagneticButton } from "@/components/studio";
+import { playSuccessSound, playTabSound } from "@/lib/sound-fx";
 
 const TOOL_NAME_MAX_LENGTH = 80;
 const LINK_MAX_LENGTH = 500;
 const DESCRIPTION_MAX_LENGTH = 500;
 
+type CategoryValue = "Websites" | "Softwares" | "Scripts";
+
+const CATEGORIES: {
+  value: CategoryValue;
+  label: string;
+  namePlaceholder: string;
+  linkPlaceholder: string;
+  descPlaceholder: string;
+  Icon: typeof Globe;
+}[] = [
+  {
+    value: "Websites",
+    label: "Website",
+    namePlaceholder: "Excalidraw",
+    linkPlaceholder: "https://excalidraw.com",
+    descPlaceholder: "Hand-drawn whiteboard in the browser.",
+    Icon: Globe,
+  },
+  {
+    value: "Softwares",
+    label: "Software",
+    namePlaceholder: "Raycast",
+    linkPlaceholder: "https://raycast.com",
+    descPlaceholder: "Fast macOS launcher that replaces Spotlight.",
+    Icon: Monitor,
+  },
+  {
+    value: "Scripts",
+    label: "Script",
+    namePlaceholder: "ffmpeg-script",
+    linkPlaceholder: "https://github.com/user/repo",
+    descPlaceholder: "Batch compress videos to MP4 from the terminal.",
+    Icon: Terminal,
+  },
+];
+
+function normalizeDraftUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+function parsePreviewLink(raw: string): { host: string; isGithub: boolean } | null {
+  const candidate = normalizeDraftUrl(raw);
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (!["http:", "https:"].includes(parsed.protocol)) return null;
+    const host = parsed.hostname.replace(/^www\./, "");
+    const isGithub = host === "github.com";
+    const path = isGithub
+      ? parsed.pathname.split("/").filter(Boolean).slice(0, 2).join("/")
+      : "";
+    return {
+      host: path ? `${host}/${path}` : host,
+      isGithub,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function SubmitPage() {
+  const prefersReducedMotion = useReducedMotion();
+
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [receipt, setReceipt] = useState("");
 
   const [toolName, setToolName] = useState("");
   const [link, setLink] = useState("");
-  const [category, setCategory] = useState("Websites");
+  const [category, setCategory] = useState<CategoryValue>("Websites");
   const [description, setDescription] = useState("");
   const [honeypot, setHoneypot] = useState("");
+
+  const activeCategoryIndex = Math.max(
+    0,
+    CATEGORIES.findIndex((item) => item.value === category),
+  );
+  const activeCategory = CATEGORIES[activeCategoryIndex] ?? CATEGORIES[0];
+  const ActiveCategoryIcon = activeCategory.Icon;
+
+  const trimmedName = toolName.trim();
+  const trimmedDescription = description.trim();
+  const previewLink = parsePreviewLink(link);
+  const isFormPopulated = Boolean(trimmedName && previewLink && trimmedDescription);
+
+  const handleCategoryChange = (next: CategoryValue) => {
+    if (next === category) return;
+    setCategory(next);
+    playTabSound();
+  };
+
+  const handleLinkBlur = () => {
+    const normalized = normalizeDraftUrl(link);
+    if (normalized !== link) {
+      setLink(normalized);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus("submitting");
     setErrorMessage("");
+    setReceipt("");
+
+    const normalizedLink = normalizeDraftUrl(link);
+    if (normalizedLink !== link) {
+      setLink(normalizedLink);
+    }
 
     const body = {
       toolName: toolName.trim(),
-      link: link.trim(),
-      category: category.trim(),
+      link: normalizedLink,
+      category,
       description: description.trim(),
       honeypot: honeypot.trim(),
     };
@@ -54,6 +161,10 @@ export default function SubmitPage() {
         return;
       }
 
+      if (typeof data.receipt === "string") {
+        setReceipt(data.receipt);
+      }
+      playSuccessSound();
       setStatus("success");
     } catch {
       setStatus("error");
@@ -64,6 +175,7 @@ export default function SubmitPage() {
   const resetForm = () => {
     setStatus("idle");
     setErrorMessage("");
+    setReceipt("");
     setToolName("");
     setLink("");
     setCategory("Websites");
@@ -72,230 +184,340 @@ export default function SubmitPage() {
 
   return (
     <div className="min-h-screen bg-canvas text-studio-navy font-sans antialiased flex flex-col selection:bg-[#9DF71F] selection:text-studio-ink">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-canvas/85 backdrop-blur-md border-b border-border-subtle px-4 md:px-8 py-3 select-none">
-        <div className="max-w-[1400px] mx-auto flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <OtterLogo size={32} />
-            <span className="font-phudu font-bold text-lg text-studio-navy tracking-tight">
-              RANDOM STUFF
-            </span>
-          </Link>
+      <SiteHeader />
 
-          <div className="flex items-center gap-2">
-            <ColorModeToggle />
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-surface shadow-studio-button border border-border-subtle text-xs font-semibold text-studio-navy hover:bg-studio-neutral-50 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-studio-blue" />
-              <span className="hidden sm:inline">Back to Directory</span>
-              <span className="sm:hidden">Back</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <main
+        id="main-content"
+        className="flex-1 w-full max-w-[1060px] mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-12 md:py-16 flex items-center"
+      >
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Left Column: Heading + Form / Confirmation */}
+          <div className="lg:col-span-7">
+            <h1 className="font-sans text-3xl sm:text-[40px] font-semibold text-studio-slate leading-[1.15] tracking-[-0.035em]">
+              Suggest a <InlineBadge type="otter" /> tool
+            </h1>
+            <p className="mt-2.5 text-[15px] text-studio-muted leading-relaxed">
+              Websites, desktop apps, or scripts. Reviewed by hand.
+            </p>
 
-      {/* Main Studio Submit Workspace */}
-      <main id="main-content" className="flex-1 w-full max-w-[1200px] mx-auto p-4 sm:p-8 flex items-center justify-center">
-        <div className="w-full bg-surface rounded-[32px] md:rounded-[40px] p-6 sm:p-10 md:p-12 shadow-studio-card border border-studio-neutral-200/80 overflow-hidden">
-          {/* Tagline Eyebrow */}
-          <div className="mb-6 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-canvas border border-border-subtle shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-[#89E00F] animate-pulse" />
-            <span className="text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-studio-label/70">
-              COMMUNITY CURATION // 100% FREE
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            {/* Left Column: Form */}
-            <div className="lg:col-span-7">
-              <h1 className="font-sans text-3xl sm:text-4xl font-semibold text-studio-slate leading-[1.2] tracking-[-0.035em] mb-2">
-                Submit a <InlineBadge type="otter" /> tool{" "}
-                <span className="text-studio-light-muted font-normal">to the</span> directory
-              </h1>
-
-              <p className="text-sm text-studio-muted font-medium mb-8">
-                Know a game-changing website, software, or CLI script?{" "}
-                <span className="font-caveat text-xl text-studio-blue font-bold">
-                  Reviewed manually by ShockaGG.
-                </span>
-              </p>
-
-              {status === "success" ? (
-                <div className="p-8 rounded-3xl bg-studio-success border border-studio-emerald-200 text-center flex flex-col items-center">
-                  <div className="w-14 h-14 rounded-full bg-studio-emerald-100 text-studio-emerald-600 flex items-center justify-center mb-4">
-                    <CheckCircle2 className="w-8 h-8" />
-                  </div>
-                  <h3 className="font-phudu text-2xl font-bold text-studio-emerald-950 mb-2">
-                    Submission Received!
-                  </h3>
-                  <p className="text-sm text-studio-emerald-800 max-w-md mb-6 leading-relaxed">
-                    Thank you for contributing to Random Stuff! We&apos;ll review your submission. Acceptance and review time are not guaranteed.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <MagneticButton variant="primary-light" size="md" onClick={resetForm}>
-                      Submit Another Tool
-                    </MagneticButton>
-                    <MagneticButton variant="accent-lime" size="md" href="/">
-                      Return to Directory →
-                    </MagneticButton>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-5">
-                  {/* Invisible Honeypot to Catch Spam Bots */}
-                  <input
-                    type="text"
-                    name="company_website"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={honeypot}
-                    onChange={(e) => setHoneypot(e.target.value)}
-                    style={{ display: "none" }}
-                    aria-hidden="true"
-                  />
-
-                  {status === "error" && (
-                    <div role="alert" className="p-4 rounded-2xl bg-studio-red-50 border border-studio-red-200 text-studio-red-700 text-xs font-medium flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{errorMessage}</span>
+            <div className="mt-6 bg-surface rounded-[28px] p-5 sm:p-7 shadow-studio-card border border-studio-neutral-200/80">
+              <AnimatePresence mode="wait" initial={false}>
+                {status === "success" ? (
+                  <motion.div
+                    key="success"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="py-4 sm:py-6"
+                  >
+                    <div className="w-11 h-11 rounded-2xl bg-studio-emerald-100 text-studio-emerald-600 flex items-center justify-center mb-4">
+                      <Check className="w-6 h-6" strokeWidth={2.5} />
                     </div>
-                  )}
+                    <h2 className="font-sans text-2xl font-semibold text-studio-slate tracking-[-0.03em]">
+                      Sent for review
+                    </h2>
+                    <p className="mt-2 text-sm text-studio-muted leading-relaxed max-w-md">
+                      ShockaGG checks every link by hand before adding it to the directory.
+                    </p>
+                    {receipt && (
+                      <p className="mt-3 text-[13px] font-mono tabular-nums text-studio-muted">
+                        Ref #{receipt}
+                      </p>
+                    )}
 
-                  {/* Tool Name */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="tool-name" className="block text-xs font-mono font-bold uppercase tracking-wider text-studio-navy">
-                      Tool Name <span className="text-red-500">*</span>
-                    </label>
+                    <div className="mt-7 flex flex-wrap items-center gap-4">
+                      <MagneticButton variant="accent-lime" size="md" onClick={resetForm}>
+                        Submit another
+                      </MagneticButton>
+                      <Link
+                        href="/"
+                        className="inline-flex items-center min-h-[44px] px-2 text-sm font-medium text-studio-muted hover:text-studio-navy transition-colors"
+                      >
+                        Back to directory
+                      </Link>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.form
+                    key="form"
+                    onSubmit={handleSubmit}
+                    initial={prefersReducedMotion ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5"
+                  >
+                    {/* Invisible Honeypot to Catch Spam Bots */}
                     <input
                       type="text"
-                      required
-                      maxLength={TOOL_NAME_MAX_LENGTH}
-                      placeholder="e.g. Raycast, Warp, Coolors"
-                      id="tool-name"
-                      value={toolName}
-                      onChange={(e) => setToolName(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder-studio-neutral-400 focus:outline-hidden focus:bg-surface focus:border-[#007BE5] focus:ring-2 focus:ring-[#007BE5]/20 transition-all font-sans"
+                      name="company_website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      style={{ display: "none" }}
+                      aria-hidden="true"
                     />
-                  </div>
 
-                  {/* Tool Link */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="tool-link" className="block text-xs font-mono font-bold uppercase tracking-wider text-studio-navy">
-                      Website or GitHub URL <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="url"
-                      required
-                      maxLength={LINK_MAX_LENGTH}
-                      placeholder="https://example.com or https://github.com/..."
-                      id="tool-link"
-                      value={link}
-                      onChange={(e) => setLink(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder-studio-neutral-400 focus:outline-hidden focus:bg-surface focus:border-[#007BE5] focus:ring-2 focus:ring-[#007BE5]/20 transition-all font-sans"
-                    />
-                  </div>
+                    {status === "error" && (
+                      <div
+                        role="alert"
+                        className="p-3.5 rounded-2xl bg-studio-red-50 border border-studio-red-200 text-studio-red-700 text-[13px] font-medium flex items-center gap-2.5"
+                      >
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{errorMessage}</span>
+                      </div>
+                    )}
 
-                  {/* Category */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="tool-category" className="block text-xs font-mono font-bold uppercase tracking-wider text-studio-navy">
-                      Category <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      id="tool-category"
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-canvas border border-border-subtle text-sm text-studio-navy focus:outline-hidden focus:bg-surface focus:border-[#007BE5] focus:ring-2 focus:ring-[#007BE5]/20 transition-all font-sans cursor-pointer"
-                    >
-                      <option value="Websites">Websites (Web App / Online Tool)</option>
-                      <option value="Softwares">Softwares (Desktop Application)</option>
-                      <option value="Scripts">Scripts (CLI / Terminal Script / Automation)</option>
-                    </select>
-                  </div>
+                    {/* Category Segmented Control */}
+                    <fieldset>
+                      <legend className="text-sm font-medium text-studio-navy mb-2">
+                        Category
+                      </legend>
+                      <div className="relative p-1 rounded-2xl bg-canvas border border-border-subtle">
+                        <div className="relative grid grid-cols-3">
+                          <span
+                            aria-hidden="true"
+                            style={{ transform: `translateX(${activeCategoryIndex * 100}%)` }}
+                            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-xl bg-surface shadow-studio-button border border-border-subtle transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                          />
+                          {CATEGORIES.map((item) => {
+                            const Icon = item.Icon;
+                            const isSelected = category === item.value;
+                            return (
+                              <label
+                                key={item.value}
+                                className={`relative z-10 flex items-center justify-center gap-1.5 min-h-[44px] px-1.5 sm:px-3 rounded-xl text-[13px] sm:text-sm font-medium cursor-pointer select-none transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-studio-blue/40 ${
+                                  isSelected
+                                    ? "text-studio-navy"
+                                    : "text-studio-muted hover:text-studio-navy"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="category"
+                                  value={item.value}
+                                  checked={isSelected}
+                                  onChange={() => handleCategoryChange(item.value)}
+                                  className="sr-only"
+                                />
+                                <Icon className="hidden min-[360px]:block w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                                <span>{item.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </fieldset>
 
-                  {/* Description */}
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <label htmlFor="tool-description" className="block text-xs font-mono font-bold uppercase tracking-wider text-studio-navy">
-                        Brief Description <span className="text-red-500">*</span>
-                      </label>
-                      <span className="text-[11px] font-mono text-studio-neutral-400">
-                        {description.length}/{DESCRIPTION_MAX_LENGTH}
-                      </span>
+                    {/* Name & Link Row */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="tool-name"
+                          className="block text-sm font-medium text-studio-navy mb-1.5"
+                        >
+                          Name
+                        </label>
+                        <input
+                          id="tool-name"
+                          type="text"
+                          required
+                          maxLength={TOOL_NAME_MAX_LENGTH}
+                          placeholder={activeCategory.namePlaceholder}
+                          value={toolName}
+                          onChange={(e) => setToolName(e.target.value)}
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="tool-link"
+                          className="block text-sm font-medium text-studio-navy mb-1.5"
+                        >
+                          Link
+                        </label>
+                        <input
+                          id="tool-link"
+                          type="url"
+                          required
+                          maxLength={LINK_MAX_LENGTH}
+                          placeholder={activeCategory.linkPlaceholder}
+                          value={link}
+                          onChange={(e) => setLink(e.target.value)}
+                          onBlur={handleLinkBlur}
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
+                        />
+                      </div>
                     </div>
-                    <textarea
-                      required
-                      rows={4}
-                      maxLength={DESCRIPTION_MAX_LENGTH}
-                      placeholder="Explain in 1-2 concise sentences what makes this tool uniquely useful..."
-                      id="tool-description"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      className="w-full px-4 py-3 rounded-2xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder-studio-neutral-400 focus:outline-hidden focus:bg-surface focus:border-[#007BE5] focus:ring-2 focus:ring-[#007BE5]/20 transition-all font-sans resize-none"
-                    />
-                  </div>
 
-                  {/* Submit Button */}
-                  <div className="pt-2">
-                    <MagneticButton
-                      variant="accent-lime"
-                      size="lg"
-                      type="submit"
-                      disabled={status === "submitting"}
-                      icon={<Send className="w-4 h-4 text-studio-navy" />}
-                      className="w-full sm:w-auto"
-                    >
-                      {status === "submitting" ? "Sending to Review..." : "Submit Tool for Review"}
-                    </MagneticButton>
-                  </div>
-                </form>
-              )}
+                    {/* Short Description */}
+                    <div>
+                      <div className="flex items-baseline justify-between mb-1.5">
+                        <label
+                          htmlFor="tool-description"
+                          className="block text-sm font-medium text-studio-navy"
+                        >
+                          What does it do?
+                        </label>
+                        <span
+                          className={`text-[13px] tabular-nums transition-colors duration-150 ${
+                            description.length > DESCRIPTION_MAX_LENGTH - 40
+                              ? "text-studio-red-700 font-medium"
+                              : "text-studio-muted"
+                          }`}
+                        >
+                          {description.length}/{DESCRIPTION_MAX_LENGTH}
+                        </span>
+                      </div>
+                      <textarea
+                        id="tool-description"
+                        required
+                        rows={3}
+                        maxLength={DESCRIPTION_MAX_LENGTH}
+                        placeholder={activeCategory.descPlaceholder}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150 resize-none leading-relaxed"
+                      />
+                    </div>
+
+                    {/* Submit Row */}
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-4">
+                      <MagneticButton
+                        variant="accent-lime"
+                        size="md"
+                        type="submit"
+                        disabled={status === "submitting"}
+                        icon={<ArrowUpRight className="w-4 h-4 text-studio-ink" />}
+                        className="w-full sm:w-auto"
+                      >
+                        {status === "submitting" ? "Sending..." : "Send suggestion"}
+                      </MagneticButton>
+
+                      <Link
+                        href="/about"
+                        className="text-[13px] text-studio-muted hover:text-studio-navy transition-colors underline underline-offset-4 decoration-border-subtle hover:decoration-studio-navy py-2"
+                      >
+                        How picks are reviewed
+                      </Link>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
             </div>
+          </div>
 
-            {/* Right Column: Live Polaroid Preview Card & Principles */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center pt-4 lg:pt-0">
-              <div className="w-full max-w-[320px]">
-                <div className="text-center mb-3">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-studio-neutral-400 font-bold">
-                    Live Desk Preview
-                  </span>
+          {/* Right Column: Native Directory Card Live Preview */}
+          <div className="lg:col-span-5 flex flex-col items-center">
+            <div className="w-full max-w-[360px]">
+              <div
+                aria-label="Directory card preview"
+                className={`bg-surface rounded-[24px] p-6 shadow-studio-card border transition-[border-color,transform] duration-200 flex flex-col justify-between min-h-[258px] select-none ${
+                  status === "success"
+                    ? "border-studio-emerald-600/50"
+                    : isFormPopulated
+                      ? "border-studio-blue/45"
+                      : "border-studio-neutral-200/80"
+                }`}
+              >
+                <div>
+                  {/* Card Top Row: Avatar + Category */}
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="relative w-11 h-11 rounded-2xl bg-canvas border border-studio-neutral-200/80 flex items-center justify-center shrink-0">
+                      {trimmedName ? (
+                        <span className="font-phudu font-bold text-lg text-studio-blue">
+                          {trimmedName.charAt(0).toUpperCase()}
+                        </span>
+                      ) : (
+                        <ActiveCategoryIcon className="w-5 h-5 text-studio-muted" />
+                      )}
+
+                      {status === "success" && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#9DF71F] text-studio-ink flex items-center justify-center border-2 border-surface"
+                        >
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-[13px] font-medium text-studio-muted pt-1">
+                      {activeCategory.value}
+                    </span>
+                  </div>
+
+                  {/* Card Title + Domain */}
+                  <div className="mb-3">
+                    {trimmedName ? (
+                      <div className="font-phudu text-xl font-bold text-studio-navy tracking-tight inline-flex items-center gap-1.5 max-w-full">
+                        <span className="truncate">{trimmedName}</span>
+                        <ArrowUpRight className="w-4 h-4 text-studio-muted shrink-0" />
+                      </div>
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="h-6 w-36 rounded-lg bg-studio-neutral-100"
+                      />
+                    )}
+
+                    <div className="mt-1 min-h-[20px]">
+                      {previewLink ? (
+                        <span className="text-[13px] font-mono text-studio-muted block truncate">
+                          {previewLink.host}
+                        </span>
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="h-3.5 w-24 rounded-md bg-studio-neutral-100/80 mt-1"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card Description */}
+                  <div className="min-h-[66px]">
+                    {trimmedDescription ? (
+                      <p className="text-sm text-studio-muted leading-relaxed line-clamp-3 break-words">
+                        {trimmedDescription}
+                      </p>
+                    ) : (
+                      <div aria-hidden="true" className="space-y-2.5 pt-1">
+                        <div className="h-3.5 w-full rounded-md bg-studio-neutral-100/80" />
+                        <div className="h-3.5 w-3/4 rounded-md bg-studio-neutral-100/80" />
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <PolaroidCard
-                  caption={toolName ? toolName : "Your Tool Here..."}
-                  pinType="red-pin"
-                  rotation={-3}
-                  className="w-full"
-                >
-                  <div className="w-full h-full bg-gradient-to-br from-sky-100 via-[#F0F7FF] to-emerald-100 p-5 flex flex-col justify-between items-center text-center">
-                    <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-surface text-studio-blue font-bold shadow-xs">
-                      {category}
-                    </span>
-                    <div className="my-auto">
-                      <span className="font-phudu text-xl font-black text-studio-navy block truncate max-w-[200px]">
-                        {toolName || "Tool Title"}
+                {/* Card Footer Row (matches DirectoryCard) */}
+                <div className="mt-5 pt-3.5 border-t border-studio-neutral-100 flex items-center justify-between gap-2">
+                  <div>
+                    {previewLink?.isGithub && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-canvas text-studio-navy text-[13px] font-medium">
+                        <Github className="w-3.5 h-3.5" />
+                        <span>Source</span>
                       </span>
-                      <span className="text-xs text-studio-muted line-clamp-2 mt-1">
-                        {description || "A high-taste utility for modern builders."}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono text-[#89E00F] font-bold bg-surface/80 px-2 py-0.5 rounded-full">
-                      ★ Community Curated
-                    </span>
+                    )}
                   </div>
-                </PolaroidCard>
 
-                {/* Submission Principles */}
-                <div className="mt-8 p-5 rounded-2xl bg-canvas border border-studio-neutral-200/80 space-y-2 text-xs text-studio-muted">
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-studio-navy font-bold mb-1">
-                    Curation Principles
+                  <div aria-hidden="true" className="flex items-center gap-1.5">
+                    <span className="w-9 h-9 rounded-full bg-canvas flex items-center justify-center text-studio-muted/60">
+                      <Heart className="w-4 h-4" />
+                    </span>
+                    <span className="w-9 h-9 rounded-full bg-canvas flex items-center justify-center text-studio-muted/60">
+                      <ExternalLink className="w-4 h-4" />
+                    </span>
                   </div>
-                  <p>✦ We prioritize clean utilities, developer tools, and design gems.</p>
-                  <p>✦ No affiliate link farming or sponsored SEO traps.</p>
-                  <p>✦ Tools with generous free tiers or open source licenses are featured first.</p>
                 </div>
               </div>
+
+              <p className="mt-4 text-center text-[13px] text-studio-muted">
+                Directory card preview
+              </p>
             </div>
           </div>
         </div>

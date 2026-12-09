@@ -62,15 +62,17 @@ test("favorites import remains available when empty", async ({ page }) => {
   await expect(page.locator(".directory-card")).toContainText("Tabby");
 });
 
-test("original submission layout preserves labels and entered fields on delivery failure", async ({ page }, info) => {
+test("submission page updates live preview and preserves entered fields on delivery failure", async ({ page }, info) => {
   await page.route("**/api/submit", (route) => route.fulfill({ status: 502, json: { error: "Delivery failed. Please retry." } }));
   await page.goto("/submit", { waitUntil: "domcontentloaded" });
-  await page.getByLabel("Tool Name").fill("Test fixture");
-  await page.getByLabel("Website or GitHub URL").fill("https://example.com");
-  await page.getByLabel("Brief Description").fill("A useful test fixture.");
-  await page.getByRole("button", { name: "Submit Tool for Review" }).click();
+  await page.getByLabel("Name").fill("Test fixture");
+  await page.getByLabel("Link").fill("https://example.com");
+  await page.getByLabel("What does it do?").fill("A useful test fixture.");
+  await expect(page.getByLabel("Directory card preview")).toContainText("Test fixture");
+  await expect(page.getByLabel("Directory card preview")).toContainText("example.com");
+  await page.getByRole("button", { name: "Send suggestion" }).click();
   await expect(page.locator("main [role=alert]")).toContainText("Delivery failed");
-  await expect(page.getByLabel("Tool Name")).toHaveValue("Test fixture");
+  await expect(page.getByLabel("Name")).toHaveValue("Test fixture");
   await page.screenshot({ path: `test-results/${info.project.name}-restored-submit.png` });
 });
 
