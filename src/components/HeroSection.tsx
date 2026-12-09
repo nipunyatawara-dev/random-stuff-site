@@ -9,25 +9,28 @@ import { Sparkles, Plus } from 'lucide-react';
 
 export interface HeroSectionProps {
   totalItemsCount?: number;
+  headingAs?: "h1" | "h2";
   onExploreClick?: () => void;
   onRouletteClick?: () => void;
   onSubmitClick?: () => void;
 }
 
 export default function HeroSection({
+  headingAs = "h1",
   onRouletteClick,
   onSubmitClick,
 }: HeroSectionProps) {
+  const HeadingTag = headingAs;
   return (
     <section className="relative w-full pt-3 pb-8 sm:pt-4 sm:pb-10 md:pb-12 flex flex-col items-center select-none">
       {/* Main Display Headline */}
       <div className="max-w-[860px] mx-auto text-center px-2 sm:px-4">
-        <h1 className="font-sans text-2xl sm:text-4xl md:text-5xl lg:text-[58px] font-semibold text-studio-slate leading-[1.2] sm:leading-[1.16] tracking-[-0.035em]">
+        <HeadingTag className="font-sans text-2xl sm:text-4xl md:text-5xl lg:text-[58px] font-semibold text-studio-slate leading-[1.2] sm:leading-[1.16] tracking-[-0.035em]">
           The <InlineBadge type="otter" /> directory{' '}
           <span className="text-studio-light-muted font-normal">for builders</span>{' '}
           <br className="hidden md:inline" />
           <span className="text-studio-light-muted font-normal">who simply</span> can&apos;t afford to waste time
-        </h1>
+        </HeadingTag>
 
         <p className="text-sm sm:text-base md:text-lg text-studio-muted font-medium max-w-xl mx-auto mt-3 sm:mt-4 leading-relaxed">
           Every essential bookmark, desktop software, and script you need.{' '}

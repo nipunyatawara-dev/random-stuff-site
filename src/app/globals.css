@@ -706,3 +706,163 @@ html.lenis,
 .content-page h2 { font-family: var(--font-phudu), sans-serif; font-weight: 700; font-size: 1.5rem; }
 
 @media (max-width: 700px) { .content-page { margin-top: 24px; padding: 0 18px; } .related-tools { grid-template-columns: 1fr; } .stack-workflow li { display: block; } .stack-workflow .button { margin-top: 14px; } }
+
+/* ==================== 2.5D MULTI-PLANE PARALLAX STORYTELLING STAGE ==================== */
+.parallax-overscan-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(106vw, calc(106dvh * 16 / 9));
+  height: max(106dvh, calc(106vw * 9 / 16));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.parallax-scene-group {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.parallax-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+/* Monumental Z-sandwiched cover title centered inside the 16:9 layer stack */
+.parallax-cover-title-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 19%;
+  width: min(94vw, 1220px);
+  margin: 0 auto;
+  padding: 0 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.parallax-cover-title-wrap .cover-title {
+  font-size: clamp(2.85rem, min(10.6vw, 16.8dvh), 10.2rem);
+  letter-spacing: 0.015em;
+  line-height: 1.08;
+  padding: 0.1em 0.14em;
+  text-shadow: none;
+}
+
+.parallax-cover-subtitle {
+  font-size: clamp(0.92rem, min(1.3vw, 2.2dvh), 1.18rem);
+  line-height: 1.45;
+  max-width: min(88vw, 42rem);
+  text-shadow: none;
+}
+
+/* Minimal transparent corner header tokens switching cleanly at the dark scene door seam */
+.parallax-corner-header[data-tone="light"] .parallax-brand-btn {
+  background-color: #EEF3F7;
+  color: #14334D;
+  border: 1px solid rgba(20, 51, 77, 0.14);
+}
+
+.parallax-corner-header[data-tone="light"] .parallax-cta-primary {
+  background-color: #14334D;
+  color: #F4F7FA;
+  border: 1px solid #14334D;
+}
+
+.parallax-corner-header[data-tone="light"] .parallax-cta-secondary {
+  background-color: #EEF3F7;
+  color: #14334D;
+  border: 1px solid rgba(20, 51, 77, 0.18);
+}
+
+.parallax-corner-header[data-tone="dark"] .parallax-brand-btn {
+  background-color: #112236;
+  color: #F2F6FA;
+  border: 1px solid #3C5D80;
+}
+
+.parallax-corner-header[data-tone="dark"] .parallax-cta-primary {
+  background-color: #9DF71F;
+  color: #14334D;
+  border: 1px solid #9DF71F;
+}
+
+.parallax-corner-header[data-tone="dark"] .parallax-cta-secondary {
+  background-color: #152940;
+  color: #F2F6FA;
+  border: 1px solid #4D7296;
+}
+
+/* Height-aware chapter copy blocks positioned inside each scene's open negative-space pocket */
+.parallax-copy {
+  position: absolute;
+  z-index: 18;
+  top: clamp(5.5rem, 18.5dvh, 11rem);
+  pointer-events: none;
+}
+
+.parallax-copy-left {
+  left: clamp(1.25rem, 6.8vw, 6.5rem);
+  width: min(88vw, 44vw, 520px);
+}
+
+.parallax-copy-right {
+  right: clamp(1.25rem, 6.8vw, 6.5rem);
+  width: min(88vw, 44vw, 510px);
+}
+
+.parallax-copy-center {
+  left: 0;
+  right: 0;
+  top: clamp(5.2rem, 16.5dvh, 10rem);
+  width: min(90vw, 660px);
+  margin: 0 auto;
+  padding: 0 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.parallax-heading {
+  font-family: var(--font-phudu), sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.7rem, min(3.25vw, 5.1dvh), 3.15rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  text-shadow: none;
+}
+
+.parallax-body {
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  font-size: clamp(0.92rem, min(1.2vw, 2.05dvh), 1.08rem);
+  line-height: 1.55;
+  margin-top: clamp(0.7rem, 1.6dvh, 1.15rem);
+  max-width: 46ch;
+  text-shadow: none;
+}
+
+@media (max-width: 767px) {
+  .parallax-cover-title-wrap {
+    top: 25%;
+  }
+
+  .parallax-copy-left,
+  .parallax-copy-right {
+    left: 1.25rem;
+    right: 1.25rem;
+    width: auto;
+    max-width: none;
+    top: clamp(5.2rem, 15dvh, 7.5rem);
+  }
+}

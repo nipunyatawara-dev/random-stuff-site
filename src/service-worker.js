@@ -91,7 +91,8 @@ self.addEventListener("fetch", (event) => {
   }
   if (
     !PRECACHE_URLS.includes(url.pathname) &&
-    !url.pathname.startsWith("/app-icons/")
+    !url.pathname.startsWith("/app-icons/") &&
+    !url.pathname.startsWith("/parallax/")
   )
     return;
   const cachePromise = openCache();

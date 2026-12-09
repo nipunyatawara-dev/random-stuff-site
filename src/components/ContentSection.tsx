@@ -207,6 +207,8 @@ export default function ContentSection({
   useEffect(() => {
     if (!urlReady) return;
     if (typeof window === "undefined") return;
+    const currentParams = new URLSearchParams(window.location.search);
+    if (currentParams.has("screenshot") || currentParams.has("p")) return;
 
     if (previewItem) {
       const cleanPath = getToolCleanPath(previewItem);

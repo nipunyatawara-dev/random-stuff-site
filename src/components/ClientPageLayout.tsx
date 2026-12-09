@@ -11,6 +11,7 @@ import HeroSection from "./HeroSection";
 import ContentSection from "./ContentSection";
 import Footer from "./Footer";
 import Modal from "./Modal";
+import ParallaxStoryStage from "./parallax/ParallaxStoryStage";
 import { INITIAL_PAGE_LOADING, trackPageLoading } from "@/lib/page-loading";
 import { COLOR_MODE_EVENT, setColorModeWithTransition } from "@/lib/color-mode";
 import ColorModeToggle from "./ColorModeToggle";
@@ -75,10 +76,12 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     setShowCompare(true);
   };
   const [isLoadingScreenVisible, setIsLoadingScreenVisible] = useState(true);
+  const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(INITIAL_PAGE_LOADING);
   const [isIntroDismissing, setIsIntroDismissing] = useState(false);
   const catalogReadyRef = useRef(false);
   const loadingTrackerRef = useRef<ReturnType<typeof trackPageLoading> | null>(null);
+  const directoryShellRef = useRef<HTMLDivElement>(null);
   const handleCatalogReady = useCallback(() => {
     catalogReadyRef.current = true;
     loadingTrackerRef.current?.markCatalogReady();
@@ -122,16 +125,37 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     setColorModeWithTransition(isDarkMode ? "light" : "dark");
   };
 
-  // Ensure scroll is at the top on mount
+  // Ensure scroll starts at the cover on fresh visits, or jumps directly into the directory for filtered deep links.
   useEffect(() => {
     if ("scrollRestoration" in history) {
       history.scrollRestoration = "manual";
     }
-    window.scrollTo(0, 0);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("screenshot") || params.has("p")) {
+      return;
+    }
+    const hasDirectoryFilter =
+      params.has("category") ||
+      params.has("q") ||
+      params.has("tag") ||
+      params.has("stack") ||
+      params.has("tool");
+    if (hasDirectoryFilter && directoryShellRef.current) {
+      window.scrollTo(0, directoryShellRef.current.offsetTop);
+    } else {
+      window.scrollTo(0, 0);
+    }
   }, []);
 
-  // Show the loading screen once per browser session so repeat loads feel instant.
+  // Show the loading screen once per browser session so repeat loads feel instant (and never block ?screenshot=1 QA).
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("screenshot") === "1") {
+      setIsScreenshotMode(true);
+      setIsLoadingScreenVisible(false);
+      setIsIntroDismissing(false);
+      return;
+    }
     try {
       if (window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1") {
         setIsLoadingScreenVisible(false);
@@ -169,6 +193,21 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     if (el) {
       const top = el.getBoundingClientRect().top + window.scrollY - 70;
       scrollToY(top);
+    }
+  };
+
+  const handleJumpToDirectory = (cat?: string) => {
+    if (cat) {
+      setActiveCategory(cat);
+      setTimeout(() => {
+        const el = document.getElementById("catalog-section") ?? directoryShellRef.current;
+        if (el) {
+          const top = el.getBoundingClientRect().top + window.scrollY - 72;
+          scrollToY(top);
+        }
+      }, 30);
+    } else if (directoryShellRef.current) {
+      scrollToY(directoryShellRef.current.offsetTop);
     }
   };
 
@@ -215,6 +254,25 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         )}
       </AnimatePresence>
 
+      {/* 5-Scene 4K Multi-Plane 2.5D Scroll Storytelling Stage */}
+      <ParallaxStoryStage
+        totalItemsCount={items.length}
+        websitesCount={categoryCounts.websites}
+        softwaresCount={categoryCounts.softwares}
+        scriptsCount={categoryCounts.scripts}
+        onJumpToDirectory={handleJumpToDirectory}
+        onOpenRoulette={() => setShowRoulette(true)}
+        onOpenCompare={openCompare}
+      />
+
+      {/* Full Interactive Studio Directory (glides cleanly over the fixed parallax finale) */}
+      <div
+        id="directory-shell"
+        ref={directoryShellRef}
+        className={`relative z-20 bg-canvas flex-1 flex-col shadow-[0_-24px_60px_rgba(9,17,27,0.32)] ${
+          isScreenshotMode ? "hidden" : "flex"
+        }`}
+      >
       {/* Top Global Studio Navigation Bar (clears left text & right buttons sequentially as PillTabs glides into the center) */}
       <header className="sticky top-0 z-40 bg-canvas border-b border-border-subtle px-4 md:px-8 py-1.5 sm:py-2 select-none">
         <div className="max-w-[1400px] mx-auto h-[54px] flex items-center justify-between gap-2 sm:gap-4">
@@ -536,6 +594,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         {/* Main Rounded Studio Card Canvas */}
         <div className="w-full bg-surface rounded-[22px] sm:rounded-[36px] md:rounded-[40px] p-4 sm:p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 overflow-x-clip">
           <HeroSection
+            headingAs="h2"
             totalItemsCount={items.length}
             onExploreClick={scrollToCatalog}
             onRouletteClick={() => setShowRoulette(true)}
@@ -557,7 +616,11 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         </div>
       </main>
 
-      {/* Global Modals for Top Actions */}
+      {/* Studio Desk Footer */}
+      <Footer />
+      </div>
+
+      {/* Global Modals for Top & Parallax Actions */}
       {showRoulette && (
         <RandomRouletteModal
           isOpen={showRoulette}
@@ -577,9 +640,6 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
           onToggleFavorite={toggleFavorite}
         />
       )}
-
-      {/* Studio Desk Footer */}
-      <Footer />
     </div>
   );
 }
