@@ -54,3 +54,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /.taste-skill/
+
+# JetBrains / WebStorm
+/.idea/
