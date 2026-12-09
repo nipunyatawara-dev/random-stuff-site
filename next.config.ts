@@ -18,6 +18,9 @@ const csp = [
   ...(!isDev ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   reactCompiler: true,
   compiler: {
     async runAfterProductionCompile(metadata) {
