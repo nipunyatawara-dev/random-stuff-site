@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -203,7 +203,7 @@ export default function SubmitPage() {
             <div className="mt-6 bg-surface rounded-[28px] p-5 sm:p-7 shadow-studio-card border border-studio-neutral-200/80">
               <AnimatePresence mode="wait" initial={false}>
                 {status === "success" ? (
-                  <motion.div
+                  <m.div
                     key="success"
                     initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -237,9 +237,9 @@ export default function SubmitPage() {
                         Back to directory
                       </Link>
                     </div>
-                  </motion.div>
+                  </m.div>
                 ) : (
-                  <motion.form
+                  <m.form
                     key="form"
                     onSubmit={handleSubmit}
                     initial={prefersReducedMotion ? false : { opacity: 0 }}
@@ -328,7 +328,7 @@ export default function SubmitPage() {
                           placeholder={activeCategory.namePlaceholder}
                           value={toolName}
                           onChange={(e) => setToolName(e.target.value)}
-                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-base sm:text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
                         />
                       </div>
 
@@ -348,7 +348,7 @@ export default function SubmitPage() {
                           value={link}
                           onChange={(e) => setLink(e.target.value)}
                           onBlur={handleLinkBlur}
-                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
+                          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-base sm:text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150"
                         />
                       </div>
                     </div>
@@ -380,7 +380,7 @@ export default function SubmitPage() {
                         placeholder={activeCategory.descPlaceholder}
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150 resize-none leading-relaxed"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-border-subtle text-base sm:text-sm text-studio-navy placeholder:text-studio-muted/55 focus:outline-hidden focus:bg-surface focus:border-studio-blue focus:ring-2 focus:ring-studio-blue/20 transition-[background-color,border-color,box-shadow] duration-150 resize-none leading-relaxed"
                       />
                     </div>
 
@@ -404,7 +404,7 @@ export default function SubmitPage() {
                         How picks are reviewed
                       </Link>
                     </div>
-                  </motion.form>
+                  </m.form>
                 )}
               </AnimatePresence>
             </div>

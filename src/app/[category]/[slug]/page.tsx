@@ -32,9 +32,9 @@ export async function generateMetadata({
   if (!item) return {};
   const cleanPath = getToolCleanPath(item);
   return {
-    title: { absolute: "RANDOM STUFF" },
+    title: item.title,
     description: item.description,
-    alternates: { canonical: cleanPath },
+    alternates: { canonical: `/tools/${item.id}` },
     openGraph: {
       title: `${item.title} | RANDOM STUFF`,
       description: item.description,

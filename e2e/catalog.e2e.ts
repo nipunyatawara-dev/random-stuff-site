@@ -44,7 +44,7 @@ test("plain-text export retains all favorites under the original export menu", a
   await page.getByRole("button", { name: "Export / Import", exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export as plain text (.txt)", exact: true }).click(),
+    page.getByRole("menuitem", { name: "Export as plain text (.txt)", exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("random-stuff-favorites.txt");
   expect(readFileSync((await download.path())!, "utf8")).toBe([
@@ -56,10 +56,25 @@ test("plain-text export retains all favorites under the original export menu", a
 test("favorites import remains available when empty", async ({ page }) => {
   await directory(page, "/?category=favorites");
   await page.getByRole("button", { name: "Export / Import", exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.locator('input[type="file"]').setInputFiles({ name: "favorites.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(["softwares-tabby", "unknown"])) });
+  await expect(page.getByRole("region", { name: "Notifications" })).toContainText("Imported 1 tool");
   await expect(page.locator(".directory-card")).toHaveCount(1);
   await expect(page.locator(".directory-card")).toContainText("Tabby");
+});
+
+test("stacks overview shows stack cards without bleeding the full catalog", async ({ page }) => {
+  await directory(page, "/?category=stacks");
+  await expect(page.getByRole("heading", { name: "Curated Builder Stacks" })).toBeVisible();
+  await expect(page.locator(".directory-card")).toHaveCount(0);
+});
+
+test("clean tool route renders descriptive title and canonical", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/software/tabby", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveTitle(/Tabby/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/tools\/softwares-tabby$/);
+  await context.close();
 });
 
 test("submission page updates live preview and preserves entered fields on delivery failure", async ({ page }, info) => {

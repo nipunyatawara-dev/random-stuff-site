@@ -1,13 +1,14 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { OtterLogo, MagneticButton } from "./studio";
-import { Plus, Github, ExternalLink, Instagram } from "lucide-react";
+import { Plus, Github, ExternalLink, Instagram, Rss } from "lucide-react";
 
 export default function Footer() {
   return (
     <footer className="w-full mt-12 mb-6 px-3 sm:px-6 select-none">
-      <div className="w-full max-w-[1600px] mx-auto bg-surface/90 backdrop-blur-md rounded-[32px] md:rounded-[40px] p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 flex flex-col items-center text-center">
+      <div className="w-full max-w-[1600px] mx-auto bg-surface rounded-[32px] md:rounded-[40px] p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 flex flex-col items-center text-center">
         {/* Top Otter Brand Badge */}
         <div className="flex items-center gap-2.5 mb-4">
           <OtterLogo size={36} />
@@ -77,18 +78,26 @@ export default function Footer() {
             </a>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <Link href="/about" className="hover:text-studio-navy transition-colors">
+              About &amp; Privacy
+            </Link>
+            <Link href="/tools" className="hover:text-studio-navy transition-colors">
+              Text Index
+            </Link>
+            <a href="/feed.xml" className="hover:text-studio-navy transition-colors inline-flex items-center gap-1">
+              <Rss className="w-3 h-3" aria-hidden="true" />
+              <span>RSS</span>
+            </a>
             <a
               href="https://www.instagram.com/nipun.is.existing/"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-studio-navy transition-colors flex items-center gap-1"
+              className="hover:text-studio-navy transition-colors inline-flex items-center gap-1"
             >
-              <Instagram className="w-3.5 h-3.5" />
+              <Instagram className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Instagram</span>
             </a>
-            <span>•</span>
-            <span className="text-studio-neutral-400">Next.js 16</span>
           </div>
         </div>
       </div>

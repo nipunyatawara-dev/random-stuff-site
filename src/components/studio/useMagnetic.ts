@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { animate, type AnimationPlaybackControls } from "framer-motion";
 
 export interface UseMagneticOptions {
   /** Proximity padding in px outside the button bounds to trigger magnetic attraction (default: 40) */
@@ -28,35 +27,84 @@ export function useMagnetic({
     if (!enabled || typeof window === "undefined") return;
     if (window.matchMedia("(pointer: coarse)").matches) return;
 
-    const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const container = containerRef.current;
     const inner = innerRef.current;
     if (!container || !inner) return;
 
-    const effectiveOuterLimit = isReduced ? Math.min(outerLimit, 1.5) : outerLimit;
-    const effectiveInnerLimit = isReduced ? Math.min(innerLimit, 2) : innerLimit;
+    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mql.matches) return;
 
-    const outerTransition = isReduced
-      ? { duration: 0.2, ease: "easeOut" as const }
-      : { type: "spring" as const, stiffness: 260, damping: 18, mass: 0.5 };
-    const innerTransition = isReduced
-      ? { duration: 0.18, ease: "easeOut" as const }
-      : { type: "spring" as const, stiffness: 300, damping: 20, mass: 0.45 };
-
+    // Single rAF-driven damped spring loop writing transform directly (zero animation churn).
     let cachedRect: DOMRect | null = null;
-    let outerAnim: AnimationPlaybackControls | null = null;
-    let innerAnim: AnimationPlaybackControls | null = null;
+    let rafId: number | null = null;
+    let lastTime = 0;
 
-    const moveTo = (ox: number, oy: number, ix: number, iy: number) => {
-      outerAnim?.stop();
-      innerAnim?.stop();
-      outerAnim = animate(container, { x: ox, y: oy }, outerTransition);
-      innerAnim = animate(inner, { x: ix, y: iy }, innerTransition);
+    let ox = 0, oy = 0, ovx = 0, ovy = 0;
+    let ix = 0, iy = 0, ivx = 0, ivy = 0;
+    let tox = 0, toy = 0, tix = 0, tiy = 0;
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      // Critically-damped spring constants
+      const ok = 280;
+      const od = 24;
+      const ik = 320;
+      const id = 26;
+
+      ovx += ((tox - ox) * ok - ovx * od) * dt;
+      ovy += ((toy - oy) * ok - ovy * od) * dt;
+      ox += ovx * dt;
+      oy += ovy * dt;
+
+      ivx += ((tix - ix) * ik - ivx * id) * dt;
+      ivy += ((tiy - iy) * ik - ivy * id) * dt;
+      ix += ivx * dt;
+      iy += ivy * dt;
+
+      const settled =
+        Math.abs(tox - ox) < 0.04 &&
+        Math.abs(toy - oy) < 0.04 &&
+        Math.abs(ovx) < 0.04 &&
+        Math.abs(ovy) < 0.04 &&
+        Math.abs(tix - ix) < 0.04 &&
+        Math.abs(tiy - iy) < 0.04 &&
+        Math.abs(ivx) < 0.04 &&
+        Math.abs(ivy) < 0.04;
+
+      if (settled) {
+        ox = tox;
+        oy = toy;
+        ix = tix;
+        iy = tiy;
+        ovx = ovy = ivx = ivy = 0;
+        container.style.transform =
+          tox === 0 && toy === 0 ? "" : `translate3d(${tox}px, ${toy}px, 0)`;
+        inner.style.transform =
+          tix === 0 && tiy === 0 ? "" : `translate3d(${tix}px, ${tiy}px, 0)`;
+        rafId = null;
+        return;
+      }
+
+      container.style.transform = `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0)`;
+      inner.style.transform = `translate3d(${ix.toFixed(2)}px, ${iy.toFixed(2)}px, 0)`;
+      rafId = requestAnimationFrame(step);
     };
 
-    // Measure once on pointer entry instead of forcing layout reads every mousemove frame.
+    const wake = () => {
+      if (rafId !== null) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(step);
+    };
+
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+
     const handleMouseEnter = () => {
       cachedRect = container.getBoundingClientRect();
+      window.addEventListener("scroll", invalidateRect, { passive: true });
     };
 
     const handleMouseMove = (e: MouseEvent) => {
@@ -67,17 +115,21 @@ export function useMagnetic({
       const deltaX = e.clientX - centerX;
       const deltaY = e.clientY - centerY;
 
-      const ox = Math.max(-effectiveOuterLimit, Math.min(effectiveOuterLimit, 0.15 * deltaX));
-      const oy = Math.max(-effectiveOuterLimit, Math.min(effectiveOuterLimit, 0.15 * deltaY));
-      const ix = Math.max(-effectiveInnerLimit, Math.min(effectiveInnerLimit, 0.25 * deltaX));
-      const iy = Math.max(-effectiveInnerLimit, Math.min(effectiveInnerLimit, 0.25 * deltaY));
-
-      moveTo(ox, oy, ix, iy);
+      tox = Math.max(-outerLimit, Math.min(outerLimit, 0.15 * deltaX));
+      toy = Math.max(-outerLimit, Math.min(outerLimit, 0.15 * deltaY));
+      tix = Math.max(-innerLimit, Math.min(innerLimit, 0.25 * deltaX));
+      tiy = Math.max(-innerLimit, Math.min(innerLimit, 0.25 * deltaY));
+      wake();
     };
 
     const handleMouseLeave = () => {
       cachedRect = null;
-      moveTo(0, 0, 0, 0);
+      window.removeEventListener("scroll", invalidateRect);
+      tox = 0;
+      toy = 0;
+      tix = 0;
+      tiy = 0;
+      wake();
     };
 
     container.addEventListener("mouseenter", handleMouseEnter);
@@ -88,8 +140,8 @@ export function useMagnetic({
       container.removeEventListener("mouseenter", handleMouseEnter);
       container.removeEventListener("mousemove", handleMouseMove);
       container.removeEventListener("mouseleave", handleMouseLeave);
-      outerAnim?.stop();
-      innerAnim?.stop();
+      window.removeEventListener("scroll", invalidateRect);
+      if (rafId !== null) cancelAnimationFrame(rafId);
       container.style.transform = "";
       inner.style.transform = "";
     };

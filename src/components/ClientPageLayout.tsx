@@ -3,18 +3,19 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { Item } from "@/data/items";
-import { OtterLogo, LoadingScreen } from "./studio";
+import { OtterLogo } from "./studio";
 import HeaderRightActions from "./HeaderRightActions";
 import HeroSection from "./HeroSection";
 import ContentSection from "./ContentSection";
 import Footer from "./Footer";
 import Modal from "./Modal";
+import TopProgressBar from "./TopProgressBar";
 import { INITIAL_PAGE_LOADING, trackPageLoading } from "@/lib/page-loading";
 import { COLOR_MODE_EVENT, setColorModeWithTransition } from "@/lib/color-mode";
 import ColorModeToggle from "./ColorModeToggle";
 import { useFavorites } from "@/hooks/useFavorites";
+import { showToast } from "./StudioToast";
 import {
   Sparkles,
   Plus,
@@ -29,18 +30,21 @@ import {
   Heart,
   Scale,
   ArrowRight,
+  ArrowUp,
+  Keyboard,
   Volume2,
   VolumeX,
   Moon,
   Sun,
 } from "lucide-react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { scrollToY, lockPageScroll } from "@/lib/lenis";
-import { isSoundEnabled, toggleSound } from "@/lib/sound-fx";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
+import { scrollToY } from "@/lib/lenis";
+import { isSoundEnabled, toggleSound, playClickSound } from "@/lib/sound-fx";
+
 const RandomRouletteModal = dynamic(() => import("./RandomRouletteModal"));
 const CompareModal = dynamic(() => import("./CompareModal"));
+const ShortcutsModal = dynamic(() => import("./ShortcutsModal"));
 
-const INTRO_SEEN_KEY = "random-stuff-intro-seen";
 const NAV_MORPH_EASE = [0.22, 1, 0.36, 1] as const;
 
 function subscribeColorMode(onChange: () => void) {
@@ -55,7 +59,6 @@ function getServerIsDarkMode() {
 }
 
 export default function ClientPageLayout({ items }: { items: Item[] }) {
-  const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const isDarkMode = useSyncExternalStore(
     subscribeColorMode,
@@ -67,16 +70,12 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isNavDocked, setIsNavDocked] = useState(false);
   const [dockedMenuOpen, setDockedMenuOpen] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const [showRoulette, setShowRoulette] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
-  const [hasOpenedCompare, setHasOpenedCompare] = useState(false);
-  const openCompare = () => {
-    setHasOpenedCompare(true);
-    setShowCompare(true);
-  };
-  const [isLoadingScreenVisible, setIsLoadingScreenVisible] = useState(true);
+  const [compareItems, setCompareItems] = useState<Item[]>([]);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(INITIAL_PAGE_LOADING);
-  const [isIntroDismissing, setIsIntroDismissing] = useState(false);
   const catalogReadyRef = useRef(false);
   const loadingTrackerRef = useRef<ReturnType<typeof trackPageLoading> | null>(null);
   const handleCatalogReady = useCallback(() => {
@@ -85,11 +84,25 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   }, []);
   const [soundOn, setSoundOn] = useState(false);
 
+  const openCompare = useCallback((initialTool?: Item) => {
+    if (initialTool) {
+      setCompareItems((prev) => {
+        if (prev.some((i) => i.id === initialTool.id)) return prev;
+        if (prev.length >= 3) {
+          showToast(`Replaced oldest item with ${initialTool.title} in Compare`, "info");
+          return [...prev.slice(1), initialTool];
+        }
+        return [...prev, initialTool];
+      });
+    }
+    setShowCompare(true);
+  }, []);
+
   const navMorphTransition = useMemo(
     () =>
       prefersReducedMotion
         ? { duration: 0.01 }
-        : { duration: 0.36, ease: NAV_MORPH_EASE },
+        : { duration: 0.3, ease: NAV_MORPH_EASE },
     [prefersReducedMotion],
   );
 
@@ -99,6 +112,26 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
       setDockedMenuOpen(false);
     }
   }, [isNavDocked, dockedMenuOpen]);
+
+  // Floating "Back to top" button visibility
+  useEffect(() => {
+    let rafId: number | null = null;
+    const check = () => {
+      rafId = null;
+      const shouldShow = window.scrollY > 600;
+      setShowBackToTop((prev) => (prev === shouldShow ? prev : shouldShow));
+    };
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   // Sync sound effect preference
   useEffect(() => {
@@ -113,34 +146,17 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     return () => window.removeEventListener("sound-toggle", onSoundToggle);
   }, []);
 
-  const handleToggleSound = () => {
+  const handleToggleSound = useCallback(() => {
     const next = toggleSound();
     setSoundOn(next);
-  };
-
-  const handleToggleColorMode = () => {
-    setColorModeWithTransition(isDarkMode ? "light" : "dark");
-  };
-
-  // Ensure scroll is at the top on mount
-  useEffect(() => {
-    if ("scrollRestoration" in history) {
-      history.scrollRestoration = "manual";
-    }
-    window.scrollTo(0, 0);
   }, []);
 
-  // Show the loading screen once per browser session so repeat loads feel instant.
+  const handleToggleColorMode = useCallback(() => {
+    setColorModeWithTransition(isDarkMode ? "light" : "dark");
+  }, [isDarkMode]);
+
+  // Non-blocking top progress bar tracking initial startup resources
   useEffect(() => {
-    try {
-      if (window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1") {
-        setIsLoadingScreenVisible(false);
-        setIsIntroDismissing(false);
-        return;
-      }
-    } catch {
-      // sessionStorage may be unavailable in strict privacy modes.
-    }
     const tracker = trackPageLoading(document, window, setLoadingProgress);
     loadingTrackerRef.current = tracker;
     if (catalogReadyRef.current) tracker.markCatalogReady();
@@ -150,19 +166,48 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     };
   }, []);
 
-  const handleLoadingComplete = () => {
-    try {
-      window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-    } catch {
-      // Ignore storage failures.
-    }
-    setIsLoadingScreenVisible(false);
-    setIsIntroDismissing(false);
-  };
-
+  // Global keyboard shortcuts (ignored when typing in inputs or when a dialog is open)
   useEffect(() => {
-    if (isLoadingScreenVisible && !isIntroDismissing) return lockPageScroll();
-  }, [isLoadingScreenVisible, isIntroDismissing]);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector("dialog[open]")) return;
+
+      if (e.key === "/") {
+        const searchInput = document.querySelector<HTMLInputElement>(
+          'input[type="search"][aria-label*="Search tools"]',
+        );
+        if (searchInput) {
+          e.preventDefault();
+          searchInput.focus({ preventScroll: false });
+          searchInput.select();
+        }
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setShowShortcuts(true);
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        playClickSound();
+        setShowRoulette(true);
+      } else if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        setColorModeWithTransition(
+          document.documentElement.dataset.colorMode === "dark" ? "light" : "dark",
+        );
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const scrollToCatalog = () => {
     const el = document.getElementById("catalog-section");
@@ -202,59 +247,44 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     [items.length, categoryCounts, favorites.length],
   );
 
+  const anyModalOpen = showRoulette || showCompare || showShortcuts || mobileDrawerOpen;
+
   return (
     <div className="min-h-screen bg-canvas text-studio-navy font-sans antialiased flex flex-col selection:bg-[#9DF71F] selection:text-studio-ink">
-      {/* Charming Otter Animated Loading Screen */}
-      <AnimatePresence>
-        {isLoadingScreenVisible && (
-          <LoadingScreen
-            progress={loadingProgress}
-            onComplete={handleLoadingComplete}
-            onDismissStart={() => setIsIntroDismissing(true)}
-          />
-        )}
-      </AnimatePresence>
+      {/* Non-blocking Top Resource Progress Hairline */}
+      <TopProgressBar progress={loadingProgress} />
 
-      {/* Top Global Studio Navigation Bar (clears left text & right buttons sequentially as PillTabs glides into the center) */}
+      {/* Top Global Studio Navigation Bar (GPU-composited wordmark & actions morph) */}
       <header className="sticky top-0 z-40 bg-canvas border-b border-border-subtle px-4 md:px-8 py-1.5 sm:py-2 select-none">
         <div className="max-w-[1400px] mx-auto h-[54px] flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Otter Icon + RANDOM STUFF title that glides purely horizontally into the icon */}
+          {/* Left: Otter Icon + GPU-composited RANDOM STUFF wordmark */}
           <button
             type="button"
             onClick={() => scrollToY(0)}
             aria-label="Random Stuff — Scroll to top"
-            className="inline-flex items-center h-8 text-left shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue rounded-xl"
+            className="relative inline-flex items-center h-8 text-left shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue rounded-xl"
           >
             <span className="w-8 h-8 flex items-center justify-center shrink-0 relative z-10">
               <OtterLogo size={32} />
             </span>
-            <motion.span
+            <m.span
               initial={false}
               animate={
                 isNavDocked
-                  ? { width: 0, marginLeft: 0 }
-                  : { width: "auto", marginLeft: 12 }
+                  ? { x: -16, opacity: 0, clipPath: "inset(0 100% 0 0)" }
+                  : { x: 0, opacity: 1, clipPath: "inset(0 0% 0 0)" }
               }
               transition={navMorphTransition}
               aria-hidden={isNavDocked}
-              className="h-8 inline-flex items-center overflow-hidden whitespace-nowrap"
+              className={`absolute left-10 min-[360px]:left-11 top-1/2 -translate-y-1/2 whitespace-nowrap font-phudu font-bold text-base min-[360px]:text-lg md:text-xl leading-none text-studio-navy tracking-tight will-change-transform ${
+                isNavDocked ? "pointer-events-none" : ""
+              }`}
             >
-              <motion.span
-                initial={false}
-                animate={
-                  isNavDocked
-                    ? { x: -18, opacity: 0 }
-                    : { x: 0, opacity: 1 }
-                }
-                transition={navMorphTransition}
-                className="font-phudu font-bold text-lg md:text-xl leading-none text-studio-navy tracking-tight inline-block"
-              >
-                RANDOM STUFF
-              </motion.span>
-            </motion.span>
+              RANDOM STUFF
+            </m.span>
           </button>
 
-          {/* Desktop Right Actions -> Sequential 4-button absorption into a circular Hamburger trigger */}
+          {/* Desktop Right Actions -> GPU-composited absorption into circular Hamburger trigger */}
           <HeaderRightActions
             isDocked={isNavDocked}
             isDarkMode={isDarkMode}
@@ -265,42 +295,42 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
             onToggleSound={handleToggleSound}
           />
 
-          {/* Mobile Actions: Theme + Sound (equal 40x40) absorb into Hamburger Menu when docked */}
-          <div className="flex sm:hidden items-center shrink-0">
-            <motion.div
+          {/* Mobile Actions: Theme + Sound glide right under Hamburger Menu via transforms only */}
+          <div className="relative flex sm:hidden items-center justify-end gap-2 shrink-0 h-10">
+            <m.div
               initial={false}
               animate={
                 isNavDocked
-                  ? { width: 0, marginRight: 0, x: 40, scale: 0.72, opacity: 0 }
-                  : { width: 40, marginRight: 8, x: 0, scale: 1, opacity: 1 }
+                  ? { x: 92, scale: 0.68, opacity: 0 }
+                  : { x: 0, scale: 1, opacity: 1 }
               }
               transition={
                 prefersReducedMotion
                   ? { duration: 0.01 }
-                  : { duration: 0.2, delay: isNavDocked ? 0 : 0.14, ease: NAV_MORPH_EASE }
+                  : { duration: 0.22, delay: isNavDocked ? 0 : 0.1, ease: NAV_MORPH_EASE }
               }
               aria-hidden={isNavDocked}
-              className={`relative z-10 flex items-center justify-center shrink-0 ${
+              className={`relative z-10 flex items-center justify-center shrink-0 will-change-transform ${
                 isNavDocked ? "pointer-events-none" : ""
               }`}
             >
               <ColorModeToggle className="w-10 h-10" tabIndex={isNavDocked ? -1 : 0} />
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               initial={false}
               animate={
                 isNavDocked
-                  ? { width: 0, marginRight: 0, x: 44, scale: 0.72, opacity: 0 }
-                  : { width: 40, marginRight: 8, x: 0, scale: 1, opacity: 1 }
+                  ? { x: 46, scale: 0.68, opacity: 0 }
+                  : { x: 0, scale: 1, opacity: 1 }
               }
               transition={
                 prefersReducedMotion
                   ? { duration: 0.01 }
-                  : { duration: 0.2, delay: isNavDocked ? 0.12 : 0.04, ease: NAV_MORPH_EASE }
+                  : { duration: 0.22, delay: isNavDocked ? 0.08 : 0.04, ease: NAV_MORPH_EASE }
               }
               aria-hidden={isNavDocked}
-              className={`relative z-20 flex items-center justify-center shrink-0 ${
+              className={`relative z-20 flex items-center justify-center shrink-0 will-change-transform ${
                 isNavDocked ? "pointer-events-none" : ""
               }`}
             >
@@ -318,7 +348,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                   <VolumeX className="w-4 h-4 text-studio-neutral-400" />
                 )}
               </button>
-            </motion.div>
+            </m.div>
 
             <button
               type="button"
@@ -337,30 +367,29 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
       <AnimatePresence>
         {mobileDrawerOpen && (
           <Modal key="mobile-drawer" label="Mobile navigation" onClose={() => setMobileDrawerOpen(false)} className="fixed inset-0 z-50 flex justify-end select-none bg-transparent">
-            {/* Backdrop */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
               onClick={() => setMobileDrawerOpen(false)}
               className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             />
 
-            {/* Slide Drawer Panel */}
-            <motion.div
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 280 }}
+            <m.div
+              initial={prefersReducedMotion ? { opacity: 0 } : { x: "100%" }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { x: "100%" }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { type: "spring", damping: 28, stiffness: 280 }
+              }
               className="relative w-full max-w-[320px] bg-surface h-full shadow-2xl flex flex-col justify-between p-6 z-10 overflow-y-auto"
             >
               <div>
-                {/* Drawer Header */}
                 <div className="flex items-center justify-between pb-5 border-b border-studio-neutral-100 mb-6">
-                  <div
-                    className="flex items-center gap-2.5 text-left"
-                  >
+                  <div className="flex items-center gap-2.5 text-left">
                     <div className="shrink-0">
                       <OtterLogo size={28} />
                     </div>
@@ -371,14 +400,13 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                   <button
                     type="button"
                     onClick={() => setMobileDrawerOpen(false)}
-                    className="w-8 h-8 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-500 hover:text-studio-neutral-800 transition-colors"
+                    className="w-9 h-9 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-500 hover:text-studio-neutral-800 transition-colors cursor-pointer"
                     aria-label="Close mobile menu"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* Catalog Navigation Items */}
                 <div className="space-y-1 mb-6">
                   <div className="px-3 text-[10px] font-mono uppercase tracking-widest font-bold text-studio-label/50 mb-2">
                     Catalog Categories
@@ -427,7 +455,6 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                   })}
                 </div>
 
-                {/* Discovery & Tools Actions */}
                 <div className="space-y-1.5 pt-4 border-t border-studio-neutral-100">
                   <div className="px-3 text-[10px] font-mono uppercase tracking-widest font-bold text-studio-label/50 mb-2">
                     Discovery & Utilities
@@ -436,7 +463,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                   <button
                     type="button"
                     onClick={handleToggleColorMode}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
                       {isDarkMode ? (
@@ -451,7 +478,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                   <button
                     type="button"
                     onClick={handleToggleSound}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
                       {soundOn ? (
@@ -472,7 +499,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                       setMobileDrawerOpen(false);
                       setShowRoulette(true);
                     }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
                       <Sparkles className="w-4 h-4 text-amber-500" />
@@ -487,13 +514,30 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                       setMobileDrawerOpen(false);
                       openCompare();
                     }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5">
                       <Scale className="w-4 h-4 text-emerald-500" />
                       <span>Compare Tools</span>
                     </div>
-                    <span className="text-[10px] font-mono font-bold text-studio-neutral-400">vs</span>
+                    <span className="text-[10px] font-mono font-bold text-studio-neutral-400">
+                      {compareItems.length > 0 ? compareItems.length : "vs"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      setShowShortcuts(true);
+                    }}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Keyboard className="w-4 h-4 text-studio-muted" />
+                      <span>Keyboard Shortcuts</span>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold text-studio-neutral-400">?</span>
                   </button>
 
                   <Link
@@ -521,27 +565,24 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                 </div>
               </div>
 
-              {/* Drawer Bottom Credit */}
               <div className="pt-4 border-t border-studio-neutral-100 text-[11px] font-mono text-studio-neutral-400 flex items-center justify-between">
                 <span>{items.length} Curated Tools</span>
-                <span className="text-[#89E00F] font-bold">100% Free</span>
+                <Link href="/about" onClick={() => setMobileDrawerOpen(false)} className="text-studio-blue hover:underline">
+                  About
+                </Link>
               </div>
-            </motion.div>
+            </m.div>
           </Modal>
         )}
       </AnimatePresence>
 
       {/* Main Studio Viewport Container */}
       <main id="main-content" className="flex-1 w-full max-w-[1400px] mx-auto p-2 sm:p-6 flex flex-col items-center">
-        {/* Main Rounded Studio Card Canvas */}
         <div className="w-full bg-surface rounded-[22px] sm:rounded-[36px] md:rounded-[40px] p-4 sm:p-8 md:p-12 shadow-studio-card border border-studio-neutral-200/80 overflow-x-clip">
           <HeroSection
             totalItemsCount={items.length}
             onExploreClick={scrollToCatalog}
             onRouletteClick={() => setShowRoulette(true)}
-            onSubmitClick={() => {
-              router.push("/submit");
-            }}
           />
 
           <ContentSection
@@ -551,32 +592,58 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
             onCategoryChange={setActiveCategory}
             onOpenRoulette={() => setShowRoulette(true)}
             onOpenCompare={openCompare}
+            compareItemIds={compareItems.map((item) => item.id)}
             isNavDocked={isNavDocked}
             onNavDockChange={setIsNavDocked}
           />
         </div>
       </main>
 
-      {/* Global Modals for Top Actions */}
-      {showRoulette && (
-        <RandomRouletteModal
-          isOpen={showRoulette}
-          onClose={() => setShowRoulette(false)}
-          items={items}
-          favorites={favorites}
-          onToggleFavorite={toggleFavorite}
-        />
-      )}
+      {/* Floating Back-to-Top Pill */}
+      <AnimatePresence>
+        {showBackToTop && !anyModalOpen && (
+          <m.button
+            type="button"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.92 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, ease: NAV_MORPH_EASE }}
+            onClick={() => {
+              playClickSound();
+              scrollToY(0);
+            }}
+            aria-label="Scroll back to top"
+            className="fixed bottom-5 right-5 z-30 h-11 px-3.5 rounded-full bg-tile text-studio-navy border border-tile-border shadow-studio-popover hover:border-studio-blue/60 hover:-translate-y-0.5 active:scale-95 transition-[border-color,transform,background-color] duration-200 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue"
+          >
+            <ArrowUp className="w-4 h-4 text-studio-blue" aria-hidden="true" />
+            <span className="hidden sm:inline">Top</span>
+          </m.button>
+        )}
+      </AnimatePresence>
 
-      {hasOpenedCompare && (
-        <CompareModal
-          isOpen={showCompare}
-          onClose={() => setShowCompare(false)}
-          allItems={items}
-          favorites={favorites}
-          onToggleFavorite={toggleFavorite}
-        />
-      )}
+      {/* Global Modals */}
+      <RandomRouletteModal
+        isOpen={showRoulette}
+        onClose={() => setShowRoulette(false)}
+        items={items}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
+      />
+
+      <CompareModal
+        isOpen={showCompare}
+        onClose={() => setShowCompare(false)}
+        allItems={items}
+        selectedItems={compareItems}
+        onSelectedItemsChange={setCompareItems}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
+      />
+
+      <ShortcutsModal
+        isOpen={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+      />
 
       {/* Studio Desk Footer */}
       <Footer />

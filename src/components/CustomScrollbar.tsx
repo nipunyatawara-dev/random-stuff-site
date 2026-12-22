@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import {
   getScrollbarMetrics,
   isPageScrollLocked,
@@ -162,7 +162,7 @@ export default function CustomScrollbar() {
               ? "bg-[var(--studio-scrollbar)] opacity-90 transition-[transform,height,background-color] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
               : "bg-[var(--studio-scrollbar)] hover:bg-[var(--studio-scrollbar-hover)] cursor-grab active:cursor-grabbing"
         }`}
-        style={{ willChange: "transform, height" }}
+        style={{ willChange: "transform" }}
       />
     </div>
   );
@@ -185,7 +185,8 @@ export function ModalLockedScrollbar({
   if (!initialMetrics.scrollable) return null;
 
   const fullTop = TRACK_PADDING;
-  const fullHeight = Math.max(0, initialMetrics.trackHeight);
+  const fullHeight = Math.max(1, initialMetrics.trackHeight);
+  const initialScaleY = Math.min(1, Math.max(0.01, initialMetrics.height / fullHeight));
 
   const transition = prefersReducedMotion
     ? { duration: 0.01 }
@@ -196,23 +197,23 @@ export function ModalLockedScrollbar({
       aria-hidden="true"
       className="fixed top-0 right-0 bottom-0 z-[60] w-[11px] hidden md:block pointer-events-none select-none"
     >
-      <motion.div
+      <m.div
         initial={{
           y: initialMetrics.top,
-          height: initialMetrics.height,
+          scaleY: initialScaleY,
         }}
         animate={
           isClosing
-            ? { y: initialMetrics.top, height: initialMetrics.height }
-            : { y: fullTop, height: fullHeight }
+            ? { y: initialMetrics.top, scaleY: initialScaleY }
+            : { y: fullTop, scaleY: 1 }
         }
         exit={{
           y: initialMetrics.top,
-          height: initialMetrics.height,
+          scaleY: initialScaleY,
         }}
         transition={transition}
         className="absolute right-[2px] top-0 w-[7px] rounded-full bg-[var(--studio-scrollbar)]"
-        style={{ willChange: "transform, height" }}
+        style={{ height: fullHeight, transformOrigin: "top", willChange: "transform" }}
       />
     </div>
   );

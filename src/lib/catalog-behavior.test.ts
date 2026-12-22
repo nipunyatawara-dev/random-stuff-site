@@ -71,4 +71,10 @@ describe("shared URL input bounds", () => {
     expect(readCatalogUrl(new URL(`https://example.com/?q=${"a".repeat(500)}`), items).query.length).toBe(200);
     expect(readCatalogUrl(new URL("https://example.com/?tag=unknown"), items).tag).toBe("all");
   });
+
+  it("validates sort query parameters with curated fallback", () => {
+    expect(readCatalogUrl(new URL("https://example.com/?sort=newest"), items).sort).toBe("newest");
+    expect(readCatalogUrl(new URL("https://example.com/?sort=az"), items).sort).toBe("az");
+    expect(readCatalogUrl(new URL("https://example.com/?sort=invalid"), items).sort).toBe("curated");
+  });
 });

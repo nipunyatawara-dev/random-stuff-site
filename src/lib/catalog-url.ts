@@ -52,6 +52,8 @@ const legacyStackIds: Record<string, string[]> = {
 };
 
 export type ToolCategorySlug = "software" | "website" | "script";
+export type SortOption = "curated" | "newest" | "az";
+const SORT_OPTIONS: readonly SortOption[] = ["curated", "newest", "az"];
 
 const CATEGORY_TO_SLUG: Record<string, ToolCategorySlug> = {
   Softwares: "software",
@@ -132,6 +134,10 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
   const toolId =
     params.get("tool") ||
     (!url.hash.startsWith("#stack=") ? url.hash.slice(1) : null);
+  const rawSort = params.get("sort");
+  const sort: SortOption = SORT_OPTIONS.includes(rawSort as SortOption)
+    ? (rawSort as SortOption)
+    : "curated";
   return {
     query: (params.get("q") ?? "").slice(0, 200),
     category: stack
@@ -150,6 +156,7 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
     ].includes(params.get("tag") ?? "all")
       ? (params.get("tag") ?? "all")
       : "all",
+    sort,
     stack,
     tool: cleanTool ?? items.find((item) => item.id === toolId) ?? null,
   };

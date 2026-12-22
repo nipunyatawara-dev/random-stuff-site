@@ -8,12 +8,15 @@ import { COLOR_MODE_INIT_SCRIPT } from "@/lib/color-mode";
 import { CATALOG_IDS } from "@/data/catalog-ids";
 
 import { SITE_URL } from "@/lib/site";
+import MotionProvider from "@/components/MotionProvider";
+import StudioToast from "@/components/StudioToast";
 import PrivacySpeedInsights from "@/components/PrivacySpeedInsights";
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
+  weight: ["400", "500", "600", "700"],
 });
 
 const phudu = Phudu({
@@ -27,12 +30,14 @@ const caveat = Caveat({
   subsets: ["latin"],
   variable: "--font-caveat",
   display: "swap",
+  weight: ["700"],
 });
 
 const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
   display: "swap",
+  weight: ["500", "600", "700"],
 });
 
 const catalogDescription = `Directory of ${CATALOG_IDS.length} handpicked websites, desktop apps, and CLI scripts for builders and creators.`;
@@ -85,13 +90,16 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: COLOR_MODE_INIT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased bg-canvas text-studio-navy min-h-screen selection:bg-[#9DF71F] selection:text-studio-ink">
-        <ColorModeController />
-        <CustomScrollbar />
-        <StorageNotice />
-        <a className="skip-link" href="#main-content">
-          Skip to main content
-        </a>
-        {children}
+        <MotionProvider>
+          <ColorModeController />
+          <CustomScrollbar />
+          <StorageNotice />
+          <StudioToast />
+          <a className="skip-link" href="#main-content">
+            Skip to main content
+          </a>
+          {children}
+        </MotionProvider>
         {shouldRenderVercelInsights ? <PrivacySpeedInsights /> : null}
       </body>
     </html>

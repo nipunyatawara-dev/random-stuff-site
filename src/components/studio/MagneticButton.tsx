@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import Link from 'next/link';
 import { useMagnetic, type UseMagneticOptions } from './useMagnetic';
 
 export type ButtonVariant = 'primary-light' | 'primary-dark' | 'accent-lime' | 'ghost';
@@ -69,6 +70,23 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
   );
 
   if (href) {
+    const isInternal = href.startsWith('/') && !href.startsWith('//') && !target;
+    const sharedClass = `inline-flex items-center justify-center rounded-full cursor-pointer font-sans no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${sizeClasses} ${variantClasses} ${variant === "accent-lime" ? "studio-art" : ""} ${className}`;
+
+    if (isInternal) {
+      return (
+        <Link
+          ref={containerRef as React.RefObject<HTMLAnchorElement>}
+          href={href}
+          tabIndex={props.tabIndex}
+          onClick={onClick as React.MouseEventHandler<HTMLAnchorElement> | undefined}
+          className={sharedClass}
+        >
+          {content}
+        </Link>
+      );
+    }
+
     return (
       <a
         ref={containerRef as React.RefObject<HTMLAnchorElement>}
@@ -76,7 +94,8 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
         target={target}
         rel={target === "_blank" ? rel || "noopener noreferrer" : rel}
         tabIndex={props.tabIndex}
-        className={`inline-flex items-center justify-center rounded-full cursor-pointer font-sans no-underline ${sizeClasses} ${variantClasses} ${variant === "accent-lime" ? "studio-art" : ""} ${className}`}
+        onClick={onClick as React.MouseEventHandler<HTMLAnchorElement> | undefined}
+        className={sharedClass}
       >
         {content}
       </a>
@@ -89,7 +108,7 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center rounded-full cursor-pointer font-sans disabled:opacity-50 disabled:cursor-not-allowed ${sizeClasses} ${variantClasses} ${variant === "accent-lime" ? "studio-art" : ""} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full cursor-pointer font-sans disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${sizeClasses} ${variantClasses} ${variant === "accent-lime" ? "studio-art" : ""} ${className}`}
       {...props}
     >
       {content}

@@ -1,5 +1,11 @@
-import { useRef } from 'react';
-import { useMotionValue, useSpring, useTransform, useMotionTemplate } from 'framer-motion';
+import { useEffect, useRef, useState } from "react";
+import {
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  useMotionTemplate,
+} from "framer-motion";
 
 export interface UseTiltCardOptions {
   /** Maximum rotation angle in degrees (default: 12) */
@@ -20,6 +26,23 @@ export function useTiltCard({
 }: UseTiltCardOptions = {}) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const rectRef = useRef<DOMRect | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const [isCoarse, setIsCoarse] = useState(false);
+
+  useEffect(() => {
+    setIsCoarse(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
+
+  const enabled = !prefersReducedMotion && !isCoarse;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const clear = () => {
+      rectRef.current = null;
+    };
+    window.addEventListener("scroll", clear, { passive: true });
+    return () => window.removeEventListener("scroll", clear);
+  }, [enabled]);
 
   // Normalized mouse coordinates: -0.5 to 0.5
   const mouseX = useMotionValue(0);
@@ -34,12 +57,13 @@ export function useTiltCard({
   const rotateY = useTransform(smoothX, [-0.5, 0.5], [-maxTilt, maxTilt]);
 
   // Glare position coordinates in percentages (0% to 100%)
-  const glareX = useTransform(smoothX, [-0.5, 0.5], ['0%', '100%']);
-  const glareY = useTransform(smoothY, [-0.5, 0.5], ['0%', '100%']);
+  const glareX = useTransform(smoothX, [-0.5, 0.5], ["0%", "100%"]);
+  const glareY = useTransform(smoothY, [-0.5, 0.5], ["0%", "100%"]);
 
   const glareBackground = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255, 255, 255, 0.25) 0%, transparent 65%)`;
 
   const handleMouseEnter = () => {
+    if (!enabled) return;
     const card = cardRef.current;
     if (card) {
       rectRef.current = card.getBoundingClientRect();
@@ -47,6 +71,7 @@ export function useTiltCard({
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!enabled) return;
     const card = cardRef.current;
     if (!card) return;
     const rect = rectRef.current ?? card.getBoundingClientRect();
@@ -65,9 +90,9 @@ export function useTiltCard({
 
   return {
     cardRef,
-    rotateX,
-    rotateY,
-    glareBackground,
+    rotateX: enabled ? rotateX : 0,
+    rotateY: enabled ? rotateY : 0,
+    glareBackground: enabled ? glareBackground : "none",
     handleMouseEnter,
     handleMouseMove,
     handleMouseLeave,

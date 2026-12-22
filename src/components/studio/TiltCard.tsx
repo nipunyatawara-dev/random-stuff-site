@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { useTiltCard } from './useTiltCard';
 
 export interface TiltCardProps {
@@ -70,7 +70,7 @@ export const TiltCard: React.FC<TiltCardProps> = ({
 
   return (
     <div style={{ perspective: 1000 }} className={`w-full select-none ${className}`}>
-      <motion.div
+      <m.div
         ref={cardRef}
         role={onClick ? "button" : undefined}
         tabIndex={onClick ? 0 : undefined}
@@ -94,7 +94,7 @@ export const TiltCard: React.FC<TiltCardProps> = ({
         className={`studio-art relative h-[240px] w-full rounded-[24px] p-6 flex flex-col justify-between overflow-hidden cursor-pointer shadow-studio-card border ${theme.borderColor} transition-shadow duration-300 hover:shadow-2xl`}
       >
         {/* Interactive Dynamic Glare Sheen */}
-        <motion.div
+        <m.div
           className="pointer-events-none absolute inset-0 z-20 rounded-[24px]"
           style={{ background: glareBackground }}
         />
@@ -144,7 +144,7 @@ export const TiltCard: React.FC<TiltCardProps> = ({
             </span>
           </div>
         </div>
-      </motion.div>
+      </m.div>
     </div>
   );
 };

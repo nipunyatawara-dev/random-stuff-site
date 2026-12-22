@@ -1,42 +1,51 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-type Lenis = Parameters<typeof setLenisInstance>[0];
 import {
-  clearLenisInstance,
+  isPageScrollLocked,
   lockPageScroll,
-  setLenisInstance,
-  startLenis,
+  subscribeScrollLock,
 } from "./lenis";
 
 afterEach(() => {
-  clearLenisInstance();
   vi.unstubAllGlobals();
 });
 
 describe("shared modal scroll locking", () => {
   it("keeps scroll locked until every dialog releases it and restores the prior style", () => {
     const body = { style: { overflow: "clip" } };
-    const lenis = { stop: vi.fn(), start: vi.fn() };
     vi.stubGlobal("document", { body });
-    setLenisInstance(lenis as unknown as Lenis);
+    const listener = vi.fn();
+    const unsub = subscribeScrollLock(listener);
+
     const first = lockPageScroll();
     const second = lockPageScroll();
     expect(body.style.overflow).toBe("hidden");
+    expect(isPageScrollLocked()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith(true);
+
     first();
     first(); // Cleanup is idempotent.
-    startLenis();
     expect(body.style.overflow).toBe("hidden");
-    expect(lenis.start).not.toHaveBeenCalled();
+    expect(isPageScrollLocked()).toBe(true);
+
     second();
     expect(body.style.overflow).toBe("clip");
-    expect(lenis.start).toHaveBeenCalledOnce();
+    expect(isPageScrollLocked()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenLastCalledWith(false);
+    unsub();
   });
-  it("stops a Lenis instance that initializes while an overlay is already open", () => {
+
+  it("stops notifying listeners after unsubscribe", () => {
     vi.stubGlobal("document", { body: { style: { overflow: "" } } });
+    const listener = vi.fn();
+    const unsub = subscribeScrollLock(listener);
+    unsub();
+
     const release = lockPageScroll();
-    const lenis = { stop: vi.fn(), start: vi.fn() };
-    setLenisInstance(lenis as unknown as Lenis);
-    expect(lenis.stop).toHaveBeenCalledOnce();
+    expect(isPageScrollLocked()).toBe(true);
     release();
-    expect(lenis.start).toHaveBeenCalledOnce();
+    expect(isPageScrollLocked()).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Github, Moon, Plus, Sun, Volume2, VolumeX } from "lucide-react";
 import ColorModeToggle from "./ColorModeToggle";
 import { MagneticButton } from "./studio";
@@ -22,15 +22,11 @@ export interface HeaderRightActionsProps {
 }
 
 /**
- * Persistent desktop right-side navbar action cluster.
+ * Persistent desktop right-side navbar action cluster using GPU-composited
+ * transforms and opacity only (zero width/margin/padding layout animation).
  *
- * When docking, the 4 controls perform a clean sequential right-to-left
- * absorption without unmounting:
- *   1. Brightness slides into Sound
- *   2. Sound slides into Submit Tool
- *   3. Submit Tool slides into GitHub
- *   4. The GitHub pill smoothly rounds into a 36x36 circle as its icon morphs
- *      into a 3-bar hamburger menu trigger (and reverses identically on undock).
+ * When docking, the controls glide smoothly right into the circular menu trigger;
+ * when undocking, they fan back out identically.
  */
 export default function HeaderRightActions({
   isDocked,
@@ -72,36 +68,37 @@ export default function HeaderRightActions({
         };
 
   return (
-    <div ref={containerRef} className="hidden sm:flex items-center justify-end shrink-0 relative">
-      <div className="flex items-center justify-end">
-        {/* 1. Brightness / Theme Button -> absorbed into Sound */}
-        <motion.div
+    <div ref={containerRef} className="hidden sm:flex items-center justify-end shrink-0 relative h-9">
+      {/* Un-docked row positioned cleanly to the left of the 36x36 anchor without animating layout width */}
+      <div className="relative flex items-center justify-end gap-2.5">
+        {/* 1. Brightness / Theme Button */}
+        <m.div
           initial={false}
           animate={
             isDocked
-              ? { width: 0, marginRight: 0, x: 42, scale: 0.72, opacity: 0 }
-              : { width: 36, marginRight: 10, x: 0, scale: 1, opacity: 1 }
+              ? { x: 120, scale: 0.65, opacity: 0 }
+              : { x: 0, scale: 1, opacity: 1 }
           }
-          transition={t(0.0, 0.21, 0.18)}
+          transition={t(0.0, 0.16, 0.22)}
           aria-hidden={isDocked}
-          className={`relative z-10 flex items-center justify-center shrink-0 ${
+          className={`relative z-10 flex items-center justify-center shrink-0 will-change-transform ${
             isDocked ? "pointer-events-none" : ""
           }`}
         >
           <ColorModeToggle className="w-9 h-9" tabIndex={isDocked ? -1 : 0} />
-        </motion.div>
+        </m.div>
 
-        {/* 2. Sound Button -> absorbs Brightness, then absorbed into Submit Tool */}
-        <motion.div
+        {/* 2. Sound Button */}
+        <m.div
           initial={false}
           animate={
             isDocked
-              ? { width: 0, marginRight: 0, x: 52, scale: 0.72, opacity: 0 }
-              : { width: 36, marginRight: 10, x: 0, scale: 1, opacity: 1 }
+              ? { x: 96, scale: 0.65, opacity: 0 }
+              : { x: 0, scale: 1, opacity: 1 }
           }
-          transition={t(0.09, 0.14, 0.18)}
+          transition={t(0.06, 0.11, 0.22)}
           aria-hidden={isDocked}
-          className={`relative z-20 flex items-center justify-center shrink-0 ${
+          className={`relative z-20 flex items-center justify-center shrink-0 will-change-transform ${
             isDocked ? "pointer-events-none" : ""
           }`}
         >
@@ -119,19 +116,19 @@ export default function HeaderRightActions({
               <VolumeX className="w-4 h-4 text-studio-neutral-400" />
             )}
           </button>
-        </motion.div>
+        </m.div>
 
-        {/* 3. Submit Tool Pill -> absorbs Sound, then absorbed into GitHub */}
-        <motion.div
+        {/* 3. Submit Tool Pill */}
+        <m.div
           initial={false}
           animate={
             isDocked
-              ? { width: 0, marginRight: 0, x: 52, scale: 0.78, opacity: 0 }
-              : { width: "auto", marginRight: 10, x: 0, scale: 1, opacity: 1 }
+              ? { x: 56, scale: 0.72, opacity: 0 }
+              : { x: 0, scale: 1, opacity: 1 }
           }
-          transition={t(0.18, 0.07, 0.19)}
+          transition={t(0.11, 0.06, 0.22)}
           aria-hidden={isDocked}
-          className={`relative z-30 flex items-center justify-center shrink-0 ${
+          className={`relative z-30 flex items-center justify-center shrink-0 will-change-transform ${
             isDocked ? "pointer-events-none" : ""
           }`}
         >
@@ -144,85 +141,75 @@ export default function HeaderRightActions({
           >
             Submit Tool
           </MagneticButton>
-        </motion.div>
+        </m.div>
 
-        {/* 4. GitHub Pill -> absorbs Submit Tool, converts into a 36x36 circle & morphs icon to Hamburger */}
-        <motion.a
-          initial={false}
-          href={isDocked ? undefined : GITHUB_URL}
-          target={isDocked ? undefined : "_blank"}
-          rel={isDocked ? undefined : "noopener noreferrer"}
-          role={isDocked ? "button" : undefined}
-          tabIndex={0}
-          aria-label={
-            isDocked ? (menuOpen ? "Close menu" : "Open menu") : "GitHub Repository"
-          }
-          aria-expanded={isDocked ? menuOpen : undefined}
-          aria-haspopup={isDocked ? "menu" : undefined}
-          onClick={(e) => {
-            if (isDocked) {
-              e.preventDefault();
+        {/* 4. Right-anchored slot: GitHub pill (undocked) crossfades smoothly with circular Hamburger trigger (docked) */}
+        <div className="relative z-40 h-9 w-[96px] shrink-0 flex items-center justify-end">
+          {/* Undocked GitHub Pill */}
+          <m.a
+            initial={false}
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={isDocked ? -1 : 0}
+            aria-hidden={isDocked}
+            aria-label="GitHub Repository"
+            animate={
+              isDocked
+                ? { scale: 0.72, opacity: 0, x: 12 }
+                : { scale: 1, opacity: 1, x: 0 }
+            }
+            transition={t(0.15, 0.02, 0.2)}
+            style={{ transformOrigin: "right center" }}
+            className={`absolute right-0 h-9 px-3.5 inline-flex items-center justify-center gap-1.5 rounded-full bg-canvas hover:bg-surface text-studio-slate border border-border-subtle hover:border-studio-border-hover shadow-studio-button active:scale-95 transition-[background-color,border-color,color,box-shadow] duration-200 cursor-pointer no-underline select-none will-change-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${
+              isDocked ? "pointer-events-none" : ""
+            }`}
+          >
+            <Github className="w-3.5 h-3.5 text-studio-navy shrink-0" />
+            <span className="text-xs md:text-sm font-medium whitespace-nowrap leading-none">
+              GitHub
+            </span>
+          </m.a>
+
+          {/* Docked 36x36 Circular Hamburger / X Trigger */}
+          <m.button
+            type="button"
+            initial={false}
+            tabIndex={isDocked ? 0 : -1}
+            aria-hidden={!isDocked}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isDocked ? menuOpen : undefined}
+            aria-haspopup="menu"
+            onClick={() => {
               playClickSound();
               onMenuOpenChange(!menuOpen);
+            }}
+            animate={
+              isDocked
+                ? { scale: 1, opacity: 1 }
+                : { scale: 0.6, opacity: 0 }
             }
-          }}
-          onKeyDown={(e) => {
-            if (isDocked && (e.key === "Enter" || e.key === " ")) {
-              e.preventDefault();
-              playClickSound();
-              onMenuOpenChange(!menuOpen);
-            }
-          }}
-          animate={
-            isDocked
-              ? { paddingLeft: 9, paddingRight: 9 }
-              : { paddingLeft: 14, paddingRight: 14 }
-          }
-          transition={t(0.28, 0.0, 0.22)}
-          className="relative z-40 h-9 min-w-[36px] inline-flex items-center justify-center rounded-full bg-canvas hover:bg-surface text-studio-slate border border-border-subtle hover:border-studio-border-hover shadow-studio-button active:scale-95 transition-[background-color,border-color,color,box-shadow] duration-200 cursor-pointer no-underline select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue"
-        >
-          {/* Morphing Icon Stage (16x16 exact square so 16 + 9*2 + 2px border = 36px circle) */}
-          <span className="relative w-4 h-4 shrink-0 flex items-center justify-center">
-            {/* GitHub Octocat Icon */}
-            <motion.span
-              initial={false}
-              animate={
-                isDocked
-                  ? { opacity: 0, scale: 0.35, rotate: -90 }
-                  : { opacity: 1, scale: 1, rotate: 0 }
-              }
-              transition={t(0.27, 0.02, 0.21)}
-              className="absolute inset-0 flex items-center justify-center"
-            >
-              <Github className="w-3.5 h-3.5 text-studio-navy" />
-            </motion.span>
-
-            {/* Morphing 3-Bar Hamburger / X Icon */}
-            <motion.span
-              initial={false}
-              animate={
-                isDocked
-                  ? { opacity: 1, scale: 1, rotate: 0 }
-                  : { opacity: 0, scale: 0.35, rotate: 90 }
-              }
-              transition={t(0.3, 0.0, 0.22)}
-              className="absolute inset-0 flex items-center justify-center"
-            >
-              <motion.span
+            transition={t(0.16, 0.0, 0.2)}
+            className={`absolute right-0 w-9 h-9 inline-flex items-center justify-center rounded-full bg-canvas hover:bg-surface text-studio-slate border border-border-subtle hover:border-studio-border-hover shadow-studio-button active:scale-95 transition-[background-color,border-color,color,box-shadow] duration-200 cursor-pointer select-none will-change-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${
+              isDocked ? "" : "pointer-events-none"
+            }`}
+          >
+            <span className="relative w-4 h-4 shrink-0 flex items-center justify-center">
+              <m.span
                 initial={false}
                 animate={
                   menuOpen
-                    ? { y: 0, rotate: 45, width: 13 }
-                    : { y: -4, rotate: 0, width: 13 }
+                    ? { y: 0, rotate: 45 }
+                    : { y: -4, rotate: 0 }
                 }
                 transition={
                   prefersReducedMotion
                     ? { duration: 0.01 }
                     : { duration: 0.2, ease: ABSORB_EASE }
                 }
-                className="absolute h-[1.75px] rounded-full bg-studio-navy"
+                className="absolute h-[1.75px] w-[13px] rounded-full bg-studio-navy"
               />
-              <motion.span
+              <m.span
                 initial={false}
                 animate={
                   menuOpen
@@ -236,43 +223,29 @@ export default function HeaderRightActions({
                 }
                 className="absolute h-[1.75px] w-[13px] rounded-full bg-studio-navy"
               />
-              <motion.span
+              <m.span
                 initial={false}
                 animate={
                   menuOpen
-                    ? { y: 0, rotate: -45, width: 13 }
-                    : { y: 4, rotate: 0, width: 13 }
+                    ? { y: 0, rotate: -45 }
+                    : { y: 4, rotate: 0 }
                 }
                 transition={
                   prefersReducedMotion
                     ? { duration: 0.01 }
                     : { duration: 0.2, ease: ABSORB_EASE }
                 }
-                className="absolute h-[1.75px] rounded-full bg-studio-navy"
+                className="absolute h-[1.75px] w-[13px] rounded-full bg-studio-navy"
               />
-            </motion.span>
-          </span>
-
-          {/* "GitHub" Pill Text -> cleanly collapses to turn pill into 36x36 circle */}
-          <motion.span
-            initial={false}
-            animate={
-              isDocked
-                ? { width: 0, opacity: 0, marginLeft: 0 }
-                : { width: "auto", opacity: 1, marginLeft: 6 }
-            }
-            transition={t(0.28, 0.0, 0.22)}
-            className="text-xs md:text-sm font-medium whitespace-nowrap overflow-hidden inline-flex items-center leading-none"
-          >
-            GitHub
-          </motion.span>
-        </motion.a>
+            </span>
+          </m.button>
+        </div>
       </div>
 
       {/* Docked Desktop Popover Menu */}
       <AnimatePresence>
         {isDocked && menuOpen && (
-          <motion.div
+          <m.div
             role="menu"
             aria-label="Quick menu"
             initial={
@@ -359,7 +332,7 @@ export default function HeaderRightActions({
                 <span>GitHub</span>
               </span>
             </a>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

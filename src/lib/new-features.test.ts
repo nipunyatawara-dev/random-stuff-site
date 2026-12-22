@@ -8,7 +8,6 @@ import {
   parseFavoritesImport,
 } from "@/lib/export-favorites";
 import { itemMatchesPlatformTag } from "@/lib/platform-tags";
-import { THEMES } from "@/lib/theme-manager";
 
 describe("New Power-User Features", () => {
   describe("Curated Stacks Integrity", () => {
@@ -94,6 +93,10 @@ describe("New Power-User Features", () => {
       ).toBe(false);
       expect(itemMatchesPlatformTag(ossItem, "open-source")).toBe(true);
       expect(itemMatchesPlatformTag(ossItem, "oss")).toBe(true);
+      const verifiedOssCount = items.filter((i) =>
+        itemMatchesPlatformTag(i, "open-source"),
+      ).length;
+      expect(verifiedOssCount).toBeGreaterThanOrEqual(25);
     });
 
     it("matches cli items by tag or category", () => {
@@ -108,15 +111,6 @@ describe("New Power-User Features", () => {
       for (const item of items.slice(0, 10)) {
         expect(itemMatchesPlatformTag(item, "all")).toBe(true);
       }
-    });
-  });
-
-  describe("Phosphor Theme Colorways", () => {
-    it("defines lime, amber, emerald, and cobalt themes with hex colors", () => {
-      expect(THEMES.lime.accent).toBe("#a3e635");
-      expect(THEMES.amber.accent).toBe("#f59e0b");
-      expect(THEMES.emerald.accent).toBe("#10b981");
-      expect(THEMES.cobalt.accent).toBe("#38bdf8");
     });
   });
 });

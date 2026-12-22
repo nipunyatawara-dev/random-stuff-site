@@ -2,9 +2,10 @@
 
 import dynamic from "next/dynamic";
 import DirectoryCard from "./DirectoryCard";
-import { getToolCleanPath, readCatalogUrl } from "@/lib/catalog-url";
-import { isRecentlyAdded } from "@/lib/catalog-dates";
+import { getToolCleanPath, readCatalogUrl, type SortOption } from "@/lib/catalog-url";
+import { isRecentlyAdded, newestItems } from "@/lib/catalog-dates";
 import React, { useEffect, useMemo, useRef, useState, useCallback, useDeferredValue } from "react";
+import { m, useReducedMotion } from "framer-motion";
 import { type Item } from "@/data/items";
 import { type CuratedStack } from "@/data/stacks";
 import {
@@ -13,13 +14,15 @@ import {
   Download,
   Upload,
   X,
+  ArrowUpDown,
 } from "lucide-react";
 import { useFavorites } from "@/hooks/useFavorites";
-import { itemMatchesPlatformTag } from "@/lib/platform-tags";
+import { isVerifiedOpenSource, itemMatchesPlatformTag } from "@/lib/platform-tags";
 import { searchItems } from "@/lib/item-search";
 import { scrollToY } from "@/lib/lenis";
 import { playClickSound, playSuccessSound } from "@/lib/sound-fx";
 import { PillTabs, MagneticButton } from "./studio";
+import { showToast } from "./StudioToast";
 import {
   FavoritesToolbar,
   StacksView,
@@ -43,12 +46,19 @@ const PLATFORM_TAGS = [
   { id: "open-source", label: "Open Source" },
 ] as const;
 
+const SORT_OPTIONS: { id: SortOption; label: string }[] = [
+  { id: "curated", label: "Curated" },
+  { id: "newest", label: "Newest" },
+  { id: "az", label: "A–Z" },
+];
+
 export interface ContentSectionProps {
   initialItems: Item[];
   activeCategory?: string;
   onCategoryChange?: (category: string) => void;
   onOpenRoulette?: () => void;
-  onOpenCompare?: () => void;
+  onOpenCompare?: (initialTool?: Item) => void;
+  compareItemIds?: string[];
   onReady?: () => void;
   isNavDocked?: boolean;
   onNavDockChange?: (docked: boolean) => void;
@@ -60,10 +70,12 @@ export default function ContentSection({
   onCategoryChange: externalCategoryChange,
   onOpenRoulette,
   onOpenCompare,
+  compareItemIds = [],
   onReady,
   isNavDocked = false,
   onNavDockChange,
 }: ContentSectionProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [items] = useState<Item[]>(initialItems);
   const [internalCategory, setInternalCategory] = useState("all");
   const activeCategory = externalCategory ?? internalCategory;
@@ -80,6 +92,7 @@ export default function ContentSection({
   );
 
   const [activeTag, setActiveTag] = useState("all");
+  const [sortBy, setSortBy] = useState<SortOption>("curated");
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
@@ -89,20 +102,40 @@ export default function ContentSection({
   const { favorites, isFavorite, toggleFavorite, clearFavorites, removeFavorites, addFavorites } = useFavorites();
   const [selectedFavs, setSelectedFavs] = useState<string[]>([]);
   const selectedFavSet = useMemo(() => new Set(selectedFavs), [selectedFavs]);
+  const compareIdSet = useMemo(() => new Set(compareItemIds), [compareItemIds]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tabsSentinelRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Close export menu on outside pointerdown or Escape
+  useEffect(() => {
+    if (!isExportMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsExportMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isExportMenuOpen]);
 
   // Signal the top header to clear space just before the sticky PillTabs glides
-  // smoothly into its center at top: 7px (zero teleport, zero unmount/remount).
+  // smoothly into its center.
   useEffect(() => {
     if (!onNavDockChange) return;
     const el = tabsSentinelRef.current;
     if (!el) return;
 
-    // Trigger header space-clearing slightly before PillTabs crosses the 71px
-    // header bottom edge so the middle of the top bar is open as it enters.
     const clearThreshold = 112;
     let lastDocked: boolean | null = null;
     let rafId: number | null = null;
@@ -134,10 +167,10 @@ export default function ContentSection({
     };
   }, [onNavDockChange]);
 
-  // Modals state
+  // Modals state (fallback when uncontrolled)
   const [showRoulette, setShowRoulette] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
-  const [hasOpenedCompare, setHasOpenedCompare] = useState(false);
+  const [localCompareItems, setLocalCompareItems] = useState<Item[]>([]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
 
   const handleOpenRoulette = useCallback(() => {
@@ -145,16 +178,28 @@ export default function ContentSection({
     else setShowRoulette(true);
   }, [onOpenRoulette]);
 
-  const handleOpenCompare = useCallback(() => {
-    if (onOpenCompare) onOpenCompare();
-    else {
-      setHasOpenedCompare(true);
-      setShowCompare(true);
-    }
-  }, [onOpenCompare]);
+  const handleOpenCompare = useCallback(
+    (initialTool?: Item) => {
+      if (onOpenCompare) {
+        onOpenCompare(initialTool);
+      } else {
+        if (initialTool) {
+          setLocalCompareItems((prev) => {
+            if (prev.some((i) => i.id === initialTool.id)) return prev;
+            if (prev.length >= 3) return [...prev.slice(1), initialTool];
+            return [...prev, initialTool];
+          });
+        }
+        setShowCompare(true);
+      }
+    },
+    [onOpenCompare],
+  );
 
   const [activeStack, setActiveStack] = useState<CuratedStack | null>(null);
   const [urlReady, setUrlReady] = useState(false);
+  const restoringFromHistoryRef = useRef(false);
+  const prevNavRef = useRef<{ toolId: string | null; category: string; stackId: string | null } | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -174,14 +219,21 @@ export default function ContentSection({
     [items, now],
   );
 
+  const openSourceCount = useMemo(
+    () => items.filter((item) => isVerifiedOpenSource(item)).length,
+    [items],
+  );
+
   // Restore initial links, browser history, and legacy shared stack hashes.
   useEffect(() => {
-    const restore = () => {
+    const restore = (fromHistoryEvent: boolean) => {
+      if (fromHistoryEvent) restoringFromHistoryRef.current = true;
       try {
         const state = readCatalogUrl(new URL(window.location.href), items);
         setSearchQuery(state.query);
         setActiveCategory(state.category);
         setActiveTag(state.tag);
+        setSortBy(state.sort);
         setActiveStack(state.stack);
         setPreviewItem(state.tool);
       } catch {
@@ -189,12 +241,13 @@ export default function ContentSection({
       }
       setUrlReady(true);
     };
-    restore();
-    window.addEventListener("popstate", restore);
-    window.addEventListener("hashchange", restore);
+    restore(false);
+    const onPop = () => restore(true);
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onPop);
     return () => {
-      window.removeEventListener("popstate", restore);
-      window.removeEventListener("hashchange", restore);
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onPop);
     };
   }, [items, setActiveCategory]);
 
@@ -202,46 +255,62 @@ export default function ContentSection({
     if (urlReady && searchQuery === deferredSearchQuery) onReady?.();
   }, [urlReady, searchQuery, deferredSearchQuery, onReady]);
 
-  // Sync state changes back to URL without reloading.
-  // When a tool modal is open, use a clean /<category>/<slug> path (e.g. /software/tabby).
+  // Sync state changes back to URL: pushState for meaningful navigation transitions,
+  // replaceState for live search/filter/sort adjustments.
   useEffect(() => {
     if (!urlReady) return;
     if (typeof window === "undefined") return;
 
+    const currentNav = {
+      toolId: previewItem?.id ?? null,
+      category: activeCategory,
+      stackId: activeCategory === "stacks" ? (activeStack?.id ?? null) : null,
+    };
+
+    const prevNav = prevNavRef.current;
+    const isInitialSync = prevNav === null;
+    const isNavChange =
+      !isInitialSync &&
+      (prevNav.toolId !== currentNav.toolId ||
+        prevNav.category !== currentNav.category ||
+        prevNav.stackId !== currentNav.stackId);
+
+    prevNavRef.current = currentNav;
+    const fromHistory = restoringFromHistoryRef.current;
+    restoringFromHistoryRef.current = false;
+
+    const shouldPush = isNavChange && !fromHistory;
+
+    let nextUrl: string;
     if (previewItem) {
-      const cleanPath = getToolCleanPath(previewItem);
-      if (window.location.pathname !== cleanPath || window.location.search) {
-        window.history.replaceState(window.history.state, "", cleanPath);
-      }
-      return;
+      nextUrl = getToolCleanPath(previewItem);
+      document.title = `${previewItem.title} | RANDOM STUFF`;
+    } else {
+      document.title = "RANDOM STUFF";
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+      if (activeCategory && activeCategory !== "all") params.set("category", activeCategory);
+      if (activeTag && activeTag !== "all") params.set("tag", activeTag);
+      if (sortBy !== "curated") params.set("sort", sortBy);
+      if (activeCategory === "stacks" && activeStack) params.set("stack", activeStack.id);
+      const nextSearch = params.toString();
+      nextUrl = nextSearch ? `/?${nextSearch}` : "/";
     }
 
-    const params = new URLSearchParams();
-    if (searchQuery.trim()) {
-      params.set("q", searchQuery.trim());
-    }
-    if (activeCategory && activeCategory !== "all") {
-      params.set("category", activeCategory);
-    }
-    if (activeTag && activeTag !== "all") {
-      params.set("tag", activeTag);
-    }
-    if (activeCategory === "stacks" && activeStack) {
-      params.set("stack", activeStack.id);
-    }
-
-    const nextSearch = params.toString();
-    const nextUrl = nextSearch ? `/?${nextSearch}` : "/";
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     if (currentUrl !== nextUrl) {
-      window.history.replaceState(window.history.state, "", nextUrl);
+      if (shouldPush) {
+        window.history.pushState(window.history.state, "", nextUrl);
+      } else {
+        window.history.replaceState(window.history.state, "", nextUrl);
+      }
     }
-  }, [searchQuery, activeCategory, activeTag, previewItem, activeStack, urlReady]);
+  }, [searchQuery, activeCategory, activeTag, sortBy, previewItem, activeStack, urlReady]);
 
   // Global keyboard shortcut for Command Palette (Cmd+K / Ctrl+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
       }
@@ -250,17 +319,22 @@ export default function ContentSection({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Keep the candidate array stable while typing so search can reuse its index.
-  const candidateItems = useMemo(() => {
-    let list = items;
+  const isStacksOverview = activeCategory === "stacks" && !activeStack;
 
-    if (activeCategory === "favorites") {
-      list = list.filter((i) => isFavorite(i.id));
-    } else if (activeCategory === "stacks") {
-      if (activeStack) {
-        const stackSet = new Set(activeStack.itemIds);
-        list = list.filter((i) => stackSet.has(i.id));
-      }
+  // Keep candidate array stable while toggling favorites outside the Favorites tab.
+  const favoriteFilterIds = activeCategory === "favorites" ? favorites : null;
+  const candidateItems = useMemo(() => {
+    if (activeCategory === "stacks") {
+      if (!activeStack) return [];
+      const stackSet = new Set(activeStack.itemIds);
+      // Ignore hidden platform tag filter inside curated stacks so every stack tool shows.
+      return items.filter((i) => stackSet.has(i.id));
+    }
+
+    let list = items;
+    if (favoriteFilterIds !== null) {
+      const favSet = new Set(favoriteFilterIds);
+      list = list.filter((i) => favSet.has(i.id));
     } else if (activeCategory !== "all") {
       list = list.filter((i) => i.category === activeCategory);
     }
@@ -270,13 +344,24 @@ export default function ContentSection({
     }
 
     return list;
-  }, [items, activeCategory, activeTag, isFavorite, activeStack]);
+  }, [items, activeCategory, activeTag, favoriteFilterIds, activeStack]);
+
+  const categoryTotal = useMemo(() => {
+    if (activeCategory === "favorites") return favorites.length;
+    if (activeCategory === "stacks") return activeStack ? activeStack.itemIds.length : 0;
+    if (activeCategory === "all") return items.length;
+    return items.filter((i) => i.category === activeCategory).length;
+  }, [items, activeCategory, activeStack, favorites.length]);
 
   const filteredItems = useMemo(() => {
-    return deferredSearchQuery.trim()
-      ? searchItems(candidateItems, deferredSearchQuery)
-      : candidateItems;
-  }, [candidateItems, deferredSearchQuery]);
+    if (isStacksOverview) return [];
+    if (deferredSearchQuery.trim()) {
+      return searchItems(candidateItems, deferredSearchQuery);
+    }
+    if (sortBy === "newest") return newestItems(candidateItems);
+    if (sortBy === "az") return [...candidateItems].sort((a, b) => a.title.localeCompare(b.title));
+    return candidateItems;
+  }, [candidateItems, deferredSearchQuery, sortBy, isStacksOverview]);
 
   const displayedItems = useMemo(() => {
     return filteredItems.slice(0, visibleCount);
@@ -285,7 +370,7 @@ export default function ContentSection({
   // Reset pagination when filter criteria change
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_ITEMS);
-  }, [activeCategory, activeTag, deferredSearchQuery, activeStack]);
+  }, [activeCategory, activeTag, sortBy, deferredSearchQuery, activeStack]);
 
   // Reset active stack when navigating to another category
   useEffect(() => {
@@ -293,6 +378,30 @@ export default function ContentSection({
       setActiveStack(null);
     }
   }, [activeCategory, urlReady]);
+
+  // Handle clicking a #tag pill on any card or modal
+  const handleTagClick = useCallback(
+    (tag: string) => {
+      const normalized = tag === "terminal" ? "cli" : tag;
+      if (PLATFORM_TAGS.some((pt) => pt.id === normalized)) {
+        if (activeCategory === "stacks") setActiveCategory("all");
+        setActiveTag(normalized);
+        showToast(`Filtered by #${normalized}`, "info");
+      } else {
+        if (activeCategory === "stacks") setActiveCategory("all");
+        setSearchQuery(tag);
+        showToast(`Searching for #${tag}`, "info");
+      }
+    },
+    [activeCategory, setActiveCategory],
+  );
+
+  const handleResetFilters = useCallback(() => {
+    playClickSound();
+    setSearchQuery("");
+    setActiveTag("all");
+    setSortBy("curated");
+  }, []);
 
   // Handle favorites batch actions
   const handleSelectFav = useCallback((id: string) => {
@@ -311,37 +420,52 @@ export default function ContentSection({
   };
 
   const handleOpenSelected = () => {
-    const selected = items.filter((item) => selectedFavs.includes(item.id));
-    if (selected.length > 5) {
-      if (!confirm(`You are about to open ${selected.length} tabs. Continue?`)) return;
-    }
-    selected.forEach((item, index) => {
-      setTimeout(() => {
-        if (!item.linkUnavailable) window.open(item.website || item.github, "_blank", "noopener,noreferrer");
-      }, index * 100);
+    const selected = items.filter(
+      (item) => selectedFavs.includes(item.id) && !item.linkUnavailable,
+    );
+    if (selected.length === 0) return;
+
+    let blocked = 0;
+    selected.forEach((item) => {
+      const href = item.website || item.github;
+      if (!href) return;
+      const win = window.open(href, "_blank", "noopener,noreferrer");
+      if (!win) blocked++;
     });
+
+    if (blocked > 0) {
+      showToast(
+        `Browser blocked ${blocked} popup${blocked === 1 ? "" : "s"}. Allow popups for this site or open tools individually.`,
+        "error",
+      );
+    } else {
+      showToast(`Opened ${selected.length} tool${selected.length === 1 ? "" : "s"} in new tabs`, "success");
+    }
   };
 
   const handleRemoveSelected = () => {
     if (selectedFavs.length > 0) {
-      if (confirm(`Remove ${selectedFavs.length} items from favorites?`)) {
-        removeFavorites(selectedFavs);
-        setSelectedFavs([]);
-        setIsSelectionMode(false);
-      }
+      const count = selectedFavs.length;
+      removeFavorites(selectedFavs);
+      setSelectedFavs([]);
+      setIsSelectionMode(false);
+      showToast(`Removed ${count} tool${count === 1 ? "" : "s"} from favorites`, "info");
     } else {
-      if (confirm("Are you sure you want to remove all favorites?")) {
-        clearFavorites();
-        setSelectedFavs([]);
-        setIsSelectionMode(false);
-      }
+      clearFavorites();
+      setSelectedFavs([]);
+      setIsSelectionMode(false);
+      showToast("Cleared all favorites", "info");
     }
   };
 
   const handleExport = async (format: "txt" | "md" | "json" | "html") => {
     playClickSound();
     const favItems = items.filter((item) => isFavorite(item.id));
-    if (favItems.length === 0) return;
+    if (favItems.length === 0) {
+      showToast("Save at least one tool before exporting.", "info");
+      setIsExportMenuOpen(false);
+      return;
+    }
 
     const {
       triggerFileDownload,
@@ -366,6 +490,7 @@ export default function ContentSection({
     }
     setIsExportMenuOpen(false);
     playSuccessSound();
+    showToast(`Exported ${favItems.length} favorites as .${format}`, "success");
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -378,13 +503,24 @@ export default function ContentSection({
       const res = parseFavoritesImport(text);
       if (res.ids.length > 0) {
         addFavorites(res.ids);
-        alert(`Successfully imported ${res.ids.length} tools into your favorites!`);
+        const notes: string[] = [];
+        if (res.duplicateCount > 0) notes.push(`${res.duplicateCount} duplicate`);
+        if (res.unknownCount > 0) notes.push(`${res.unknownCount} unknown`);
+        const suffix = notes.length ? ` (${notes.join(", ")} skipped)` : "";
+        playSuccessSound();
+        showToast(`Imported ${res.ids.length} tool${res.ids.length === 1 ? "" : "s"}${suffix}`, "success");
+      } else {
+        showToast("No recognized catalog tools were found in that backup.", "info");
       }
-    } catch {
-      alert("Failed to parse favorites file. Please upload a valid JSON export.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not read backup file. Choose a valid JSON export.",
+        "error",
+      );
+    } finally {
+      setIsExportMenuOpen(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
-
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const categoryCounts = useMemo(() => {
@@ -411,6 +547,11 @@ export default function ContentSection({
     [items.length, categoryCounts, favorites.length],
   );
 
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    (!isStacksOverview && activeCategory !== "stacks" && activeTag !== "all") ||
+    (!isStacksOverview && sortBy !== "curated");
+
   return (
     <section id="catalog-section" className="w-full select-none relative">
       {/* 1px non-sticky sentinel right above the sticky PillTabs */}
@@ -420,7 +561,7 @@ export default function ContentSection({
         className="w-full h-px pointer-events-none"
       />
 
-      {/* Native Sticky Category PillTabs: glides 1:1 with scroll straight into the top navbar center and stops */}
+      {/* Native Sticky Category PillTabs: glides 1:1 with scroll straight into the top navbar center */}
       <div className="sticky top-[9px] sm:top-[5px] z-[42] w-full mb-6 pointer-events-none flex justify-center">
         <div
           className={`pointer-events-auto max-w-full overflow-x-auto no-scrollbar py-0.5 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -447,28 +588,34 @@ export default function ContentSection({
         </div>
       </div>
 
-      {/* Top Filter & Search Bar */}
-      <div className="flex flex-col gap-5 mb-8">
-
-        {/* Search Bar & Compare Action */}
+      {/* Top Filter, Sort & Search Bar */}
+      <div className="flex flex-col gap-4 mb-7">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 w-full sm:flex-1">
-            {/* Tactile Clay Search Input */}
-            <div className="relative flex-1 sm:max-w-md">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-studio-blue" />
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:flex-1">
+            {/* Tactile Clay Search Input (16px on mobile avoids iOS auto-zoom) */}
+            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0 sm:max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-studio-blue pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="search"
                 aria-label="Search tools by name, task or tag"
-                placeholder="Search Anything"
+                placeholder={isStacksOverview ? "Filter curated stacks..." : "Search Anything"}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-[44px] pl-11 pr-9 md:pr-16 rounded-full bg-tile shadow-studio-button border border-tile-border text-sm text-studio-navy placeholder-studio-light-muted focus:outline-hidden focus:ring-2 focus:ring-[#007BE5]/25 focus:border-[#007BE5] transition-all font-sans"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && searchQuery) {
+                    e.stopPropagation();
+                    setSearchQuery("");
+                  }
+                }}
+                className={`w-full h-[44px] pl-11 ${searchQuery ? "pr-9" : "pr-4 md:pr-16"} rounded-full bg-tile shadow-studio-button border border-tile-border text-base sm:text-sm text-studio-navy placeholder-studio-light-muted focus:outline-hidden focus:ring-2 focus:ring-[#007BE5]/25 focus:border-[#007BE5] transition-all font-sans`}
               />
               {searchQuery ? (
                 <button
                   type="button"
+                  aria-label="Clear search"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-studio-neutral-400 hover:text-studio-neutral-600 rounded-full"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-studio-neutral-400 hover:text-studio-neutral-600 rounded-full cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -476,6 +623,7 @@ export default function ContentSection({
                 <button
                   type="button"
                   onClick={() => setShowCommandPalette(true)}
+                  aria-label="Open command palette"
                   className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center text-[10px] font-mono uppercase tracking-wider text-studio-neutral-400 bg-studio-neutral-100 border border-studio-neutral-200 px-2 py-0.5 rounded-md hover:bg-studio-neutral-200 transition-colors cursor-pointer"
                 >
                   ⌘K
@@ -487,46 +635,84 @@ export default function ContentSection({
               variant="primary-light"
               size="sm"
               icon={<Scale className="w-4 h-4 text-studio-blue" />}
-              onClick={handleOpenCompare}
+              onClick={() => handleOpenCompare()}
               className="h-[44px] py-0 px-4 shrink-0"
             >
-              Compare
+              Compare{compareItemIds.length > 0 ? ` (${compareItemIds.length})` : ""}
             </MagneticButton>
+
+            {!isStacksOverview && (
+              <div
+                role="group"
+                aria-label="Sort tools"
+                className="inline-flex items-center gap-0.5 p-1 rounded-full bg-canvas-subtle border border-border-subtle shrink-0 h-[44px]"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-studio-muted ml-2 mr-1 hidden sm:block shrink-0" aria-hidden="true" />
+                {SORT_OPTIONS.map((opt) => {
+                  const active = sortBy === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        playClickSound();
+                        setSortBy(opt.id);
+                      }}
+                      className={`px-2.5 sm:px-3 h-full rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? "bg-tile text-studio-navy shadow-xs"
+                          : "text-studio-muted hover:text-studio-navy"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {activeCategory === "favorites" && (
-            <div className="relative shrink-0 self-start sm:self-auto">
+            <div ref={exportMenuRef} className="relative shrink-0 self-start sm:self-auto">
               <MagneticButton
                 variant="primary-light"
                 size="sm"
                 icon={<Download className="w-4 h-4 text-studio-slate" />}
-                onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+                aria-expanded={isExportMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setIsExportMenuOpen((open) => !open)}
                 className="h-[44px] py-0 px-4"
               >
                 Export / Import
               </MagneticButton>
 
               {isExportMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1">
-                  <button type="button" onClick={() => handleExport("txt")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                <div
+                  role="menu"
+                  aria-label="Export or import favorites"
+                  className="absolute right-0 mt-2 w-52 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1"
+                >
+                  <button type="button" role="menuitem" onClick={() => handleExport("txt")} className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors cursor-pointer">
                     Export as plain text (.txt)
                   </button>
-                  <button type="button" onClick={() => handleExport("md")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                  <button type="button" role="menuitem" onClick={() => handleExport("md")} className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors cursor-pointer">
                     Export as Markdown (.md)
                   </button>
-                  <button type="button" onClick={() => handleExport("json")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                  <button type="button" role="menuitem" onClick={() => handleExport("json")} className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors cursor-pointer">
                     Export as JSON (.json)
                   </button>
-                  <button type="button" onClick={() => handleExport("html")} className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors">
+                  <button type="button" role="menuitem" onClick={() => handleExport("html")} className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors cursor-pointer">
                     Export as HTML (.html)
                   </button>
                   <div className="border-t border-studio-neutral-100 my-1" />
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-studio-blue hover:bg-canvas font-semibold transition-colors flex items-center gap-1.5"
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-blue hover:bg-canvas font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Upload className="w-3 h-3" />
+                    <Upload className="w-3.5 h-3.5" />
                     <span>Import JSON</span>
                   </button>
                 </div>
@@ -542,10 +728,10 @@ export default function ContentSection({
           )}
         </div>
 
-        {/* Platform Tags Filter Bar */}
+        {/* Platform Tags Filter Bar with sliding indicator */}
         {activeCategory !== "stacks" && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 py-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-studio-label/50 font-bold mr-1 shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1" role="group" aria-label="Filter by platform or license">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-studio-label/60 font-bold mr-1 shrink-0">
               Filter:
             </span>
             {PLATFORM_TAGS.map((tag) => {
@@ -554,27 +740,105 @@ export default function ContentSection({
                 <button
                   key={tag.id}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => {
                     playClickSound();
                     setActiveTag(tag.id);
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
+                  className={`relative px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${
                     isActive
-                      ? "bg-tile text-studio-navy shadow-studio-button font-bold border border-tile-border"
+                      ? "text-studio-navy font-bold"
                       : "bg-canvas text-studio-muted hover:text-studio-navy hover:bg-studio-neutral-200/80"
                   }`}
                 >
-                  {tag.label}
+                  {isActive && (
+                    <m.span
+                      layoutId="platformTagPill"
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0.01 }
+                          : { type: "spring", stiffness: 450, damping: 34 }
+                      }
+                      className="absolute inset-0 rounded-full bg-tile shadow-studio-button border border-tile-border"
+                    />
+                  )}
+                  <span className="relative z-10">{tag.label}</span>
+                  {tag.id === "open-source" && (
+                    <span className="relative z-10 text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-studio-neutral-200/70 text-studio-muted">
+                      {openSourceCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Active Filter Summary Bar */}
+        {!isStacksOverview && hasActiveFilters && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-canvas/80 border border-border-subtle/70 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-studio-muted" role="status" aria-live="polite">
+                Showing <strong className="text-studio-navy">{filteredItems.length}</strong> of {categoryTotal} tools
+              </span>
+              {searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-studio-navy font-medium hover:bg-studio-neutral-100 cursor-pointer"
+                >
+                  <span>“{searchQuery.trim()}”</span>
+                  <X className="w-3 h-3 text-studio-muted" />
+                </button>
+              )}
+              {activeTag !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTag("all")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-studio-navy font-medium hover:bg-studio-neutral-100 cursor-pointer"
+                >
+                  <span>#{activeTag}</span>
+                  <X className="w-3 h-3 text-studio-muted" />
+                </button>
+              )}
+              {sortBy !== "curated" && !searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setSortBy("curated")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-studio-navy font-medium hover:bg-studio-neutral-100 cursor-pointer"
+                >
+                  <span>Sort: {sortBy === "newest" ? "Newest" : "A–Z"}</span>
+                  <X className="w-3 h-3 text-studio-muted" />
+                </button>
+              )}
+              {deferredSearchQuery.trim() && (
+                <span className="text-[11px] font-mono text-studio-muted">
+                  (ranked by relevance)
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs font-bold text-studio-blue hover:underline cursor-pointer shrink-0"
+            >
+              Reset filters
+            </button>
           </div>
         )}
       </div>
 
       {/* CURATED STACKS VIEW */}
       {activeCategory === "stacks" && (
-        <StacksView activeStack={activeStack} onSelectStack={setActiveStack} />
+        <StacksView
+          activeStack={activeStack}
+          onSelectStack={setActiveStack}
+          searchQuery={deferredSearchQuery}
+          onSearchAllTools={() => {
+            setActiveCategory("all");
+            setActiveStack(null);
+          }}
+        />
       )}
 
       {/* FAVORITES TOOLBAR */}
@@ -590,51 +854,73 @@ export default function ContentSection({
         />
       )}
 
-      {/* DIRECTORY ITEMS GRID */}
-      {displayedItems.length === 0 ? (
-        <div className="py-20 text-center flex flex-col items-center justify-center bg-surface-soft rounded-3xl border border-studio-neutral-200/80 p-8">
-          <div className="w-16 h-16 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-400 mb-3">
-            <Search className="w-8 h-8" />
+      {/* DIRECTORY ITEMS GRID (hidden on Stacks Overview so the 463-tool catalog doesn't bleed below stack cards) */}
+      {!isStacksOverview && (
+        displayedItems.length === 0 ? (
+          <div className="py-20 text-center flex flex-col items-center justify-center bg-surface-soft rounded-3xl border border-studio-neutral-200/80 p-8">
+            <div className="w-16 h-16 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-400 mb-3">
+              <Search className="w-8 h-8" />
+            </div>
+            <h3 className="font-phudu text-xl font-bold text-studio-navy mb-1">
+              {activeCategory === "favorites" && favorites.length === 0
+                ? "No Saved Tools Yet"
+                : "No Tools Found"}
+            </h3>
+            <p className="text-sm text-studio-muted max-w-md mb-5">
+              {activeCategory === "favorites" && favorites.length === 0
+                ? "Favorites are saved on this browser. Click the heart icon on any card, or restore a JSON backup below."
+                : activeCategory === "favorites"
+                  ? "None of your saved tools match the current search or platform filters."
+                  : "Try adjusting your search keywords or switching platform filters."}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {activeCategory === "favorites" && favorites.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-tile border border-tile-border shadow-studio-button text-xs font-semibold text-studio-blue hover:bg-canvas transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import JSON Backup</span>
+                </button>
+              )}
+              {(searchQuery || activeTag !== "all" || sortBy !== "curated") && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-4 py-2.5 rounded-full bg-canvas text-xs font-bold text-studio-blue hover:bg-studio-neutral-200/70 transition-colors cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
           </div>
-          <h3 className="font-phudu text-xl font-bold text-studio-navy mb-1">
-            No Tools Found
-          </h3>
-          <p className="text-sm text-studio-muted max-w-md mb-4">
-            {activeCategory === "favorites"
-              ? "You haven't added any tools to your favorites yet. Click the heart icon on any card to save it!"
-              : "Try adjusting your search keywords or switching platform filters."}
-          </p>
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="text-xs font-bold text-studio-blue hover:underline"
-            >
-              Clear Search Query
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
-          {displayedItems.map((item, index) => (
-            <DirectoryCard
-              key={item.id}
-              item={item}
-              isNew={recentIds.has(item.id)}
-              isFav={isFavorite(item.id)}
-              isSelected={selectedFavSet.has(item.id)}
-              isSelectionMode={isSelectionMode}
-              eagerImage={index < 18}
-              onPreview={setPreviewItem}
-              onSelectFavorite={handleSelectFav}
-              toggleFavorite={toggleFavorite}
-            />
-          ))}
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
+            {displayedItems.map((item, index) => (
+              <DirectoryCard
+                key={item.id}
+                item={item}
+                isNew={recentIds.has(item.id)}
+                isFav={isFavorite(item.id)}
+                isSelected={selectedFavSet.has(item.id)}
+                isSelectionMode={isSelectionMode}
+                isCompared={compareIdSet.has(item.id)}
+                eagerImage={index < 8}
+                roleNote={activeStack?.roles[item.id]}
+                onPreview={setPreviewItem}
+                onSelectFavorite={handleSelectFav}
+                toggleFavorite={toggleFavorite}
+                onTagClick={handleTagClick}
+                onCompare={handleOpenCompare}
+              />
+            ))}
+          </div>
+        )
       )}
 
       {/* PROGRESSIVE LOAD / LOAD MORE BUTTON */}
-      {displayedItems.length < filteredItems.length && (
+      {!isStacksOverview && displayedItems.length < filteredItems.length && (
         <div className="flex justify-center mt-12 mb-4">
           <MagneticButton
             variant="primary-light"
@@ -653,34 +939,43 @@ export default function ContentSection({
         isFavorite={previewItem ? isFavorite(previewItem.id) : false}
         onClose={() => setPreviewItem(null)}
         onToggleFavorite={toggleFavorite}
+        onTagClick={(tag) => {
+          setPreviewItem(null);
+          handleTagClick(tag);
+        }}
+        onCompare={(tool) => {
+          setPreviewItem(null);
+          handleOpenCompare(tool);
+        }}
       />
 
       {/* COMMAND PALETTE */}
-      {showCommandPalette && (
-        <CommandPalette
-          isOpen={showCommandPalette}
-          onClose={() => setShowCommandPalette(false)}
-          items={items}
-          onSelectItem={setPreviewItem}
-          onOpenRandom={handleOpenRoulette}
-          onOpenFavorites={() => setActiveCategory("favorites")}
-          onOpenCompare={handleOpenCompare}
-          onExportFavorites={() => handleExport("md")}
-        />
-      )}
+      <CommandPalette
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        items={items}
+        onSelectItem={setPreviewItem}
+        onOpenRandom={handleOpenRoulette}
+        onOpenFavorites={() => setActiveCategory("favorites")}
+        onOpenStacks={() => setActiveCategory("stacks")}
+        onOpenCompare={() => handleOpenCompare()}
+        onExportFavorites={() => handleExport("md")}
+      />
 
       {/* Fallback Modals (Only active if not controlled globally by parent layout) */}
-      {!onOpenCompare && hasOpenedCompare && (
+      {!onOpenCompare && (
         <CompareModal
           isOpen={showCompare}
           onClose={() => setShowCompare(false)}
           allItems={items}
+          selectedItems={localCompareItems}
+          onSelectedItemsChange={setLocalCompareItems}
           favorites={favorites}
           onToggleFavorite={toggleFavorite}
         />
       )}
 
-      {!onOpenRoulette && showRoulette && (
+      {!onOpenRoulette && (
         <RandomRouletteModal
           isOpen={showRoulette}
           onClose={() => setShowRoulette(false)}

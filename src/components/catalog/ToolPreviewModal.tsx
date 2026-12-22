@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { ExternalLink, Github, Heart, Link2, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { m, AnimatePresence, useReducedMotion } from "framer-motion";
+import { ArrowRight, Check, ExternalLink, Github, Heart, Link2, Scale, X } from "lucide-react";
 import type { Item } from "@/data/items";
 import { formatCatalogDate } from "@/lib/catalog-dates";
 import { getToolCleanPath } from "@/lib/catalog-url";
-import { playClickSound, playSuccessSound } from "@/lib/sound-fx";
+import { copyText } from "@/lib/client-actions";
+import { playClickSound, playFavoriteSound, playSuccessSound } from "@/lib/sound-fx";
 import Modal from "../Modal";
 import ToolIcon from "../ToolIcon";
+import ComparisonFacts from "../ComparisonFacts";
+import { showToast } from "../StudioToast";
 import { MagneticButton } from "../studio";
 
 export interface ToolPreviewModalProps {
@@ -17,6 +21,8 @@ export interface ToolPreviewModalProps {
   isFavorite: boolean;
   onClose: () => void;
   onToggleFavorite: (id: string) => void;
+  onTagClick?: (tag: string) => void;
+  onCompare?: (item: Item) => void;
 }
 
 const OPEN_EASE = [0.16, 1, 0.3, 1] as const;
@@ -47,27 +53,55 @@ export default function ToolPreviewModal({
   isFavorite,
   onClose,
   onToggleFavorite,
+  onTagClick,
+  onCompare,
 }: ToolPreviewModalProps) {
   const [linkCopied, setLinkCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    setLinkCopied(false);
+  }, [item?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const backdropEnter = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.38, ease: BACKDROP_EASE };
+    : { duration: 0.32, ease: BACKDROP_EASE };
   const backdropExit = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.32, ease: BACKDROP_EASE };
+    : { duration: 0.24, ease: BACKDROP_EASE };
   const panelEnter = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.44, ease: OPEN_EASE };
+    : { duration: 0.38, ease: OPEN_EASE };
   const panelExit = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.34, ease: CLOSE_EASE };
+    : { duration: 0.26, ease: CLOSE_EASE };
 
   const hasDistinctWebsite = Boolean(
     item?.website &&
       normalizeUrlForCompare(item.website) !== normalizeUrlForCompare(item.github),
   );
+
+  const handleCopyLink = async () => {
+    if (!item) return;
+    const toolUrl = `${window.location.origin}${getToolCleanPath(item)}`;
+    const ok = await copyText(toolUrl);
+    if (ok) {
+      setLinkCopied(true);
+      playSuccessSound();
+      showToast("Tool link copied!", "success");
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setLinkCopied(false), 2000);
+    } else {
+      showToast("Could not copy automatically. Copy the URL from your address bar.", "error");
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -79,7 +113,7 @@ export default function ToolPreviewModal({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-transparent select-none"
         >
           {/* Mirrored Backdrop */}
-          <motion.div
+          <m.div
             aria-hidden="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: backdropEnter }}
@@ -90,7 +124,7 @@ export default function ToolPreviewModal({
           />
 
           {/* Mirrored Dialog Panel */}
-          <motion.div
+          <m.div
             initial={
               prefersReducedMotion
                 ? { opacity: 0 }
@@ -110,7 +144,7 @@ export default function ToolPreviewModal({
             className="relative z-10 w-full max-w-lg bg-tile rounded-[24px] sm:rounded-[32px] p-5 sm:p-7 shadow-studio-card border border-tile-border overflow-y-auto max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Top Row: Icon + Title at the top, Close button on right */}
+            {/* Top Row: Icon + Title + Close */}
             <div className="flex items-start justify-between gap-4 mb-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="w-12 h-12 rounded-2xl bg-canvas border border-studio-neutral-200/80 flex items-center justify-center overflow-hidden shrink-0 shadow-xs p-1.5">
@@ -149,7 +183,7 @@ export default function ToolPreviewModal({
                 type="button"
                 aria-label="Close tool details"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-500 hover:text-studio-neutral-800 hover:bg-studio-neutral-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-studio-blue transition-colors cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-full bg-studio-neutral-100 flex items-center justify-center text-studio-neutral-500 hover:text-studio-neutral-800 hover:bg-studio-neutral-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-studio-blue transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -160,8 +194,8 @@ export default function ToolPreviewModal({
               {item.description}
             </p>
 
-            {/* Category + New + Platform Tags grouped together */}
-            <div className="flex flex-wrap items-center gap-1.5 mb-6">
+            {/* Category + New + Clickable Platform Tags */}
+            <div className="flex flex-wrap items-center gap-1.5 mb-4">
               <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-studio-blue-wash text-studio-blue border border-studio-blue/20 font-bold">
                 {formatCategoryTag(item.category)}
               </span>
@@ -171,14 +205,58 @@ export default function ToolPreviewModal({
                 </span>
               )}
               {item.tags &&
-                item.tags.map((t) => (
-                  <span
-                    key={t}
-                    className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-canvas text-studio-neutral-600"
-                  >
-                    #{t}
-                  </span>
-                ))}
+                item.tags
+                  .filter((t) => t !== "all")
+                  .map((t) =>
+                    onTagClick ? (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => {
+                          playClickSound();
+                          onTagClick(t);
+                        }}
+                        className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-canvas text-studio-neutral-600 hover:bg-studio-blue-wash hover:text-studio-blue transition-colors cursor-pointer"
+                      >
+                        #{t}
+                      </button>
+                    ) : (
+                      <span
+                        key={t}
+                        className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-canvas text-studio-neutral-600"
+                      >
+                        #{t}
+                      </span>
+                    ),
+                  )}
+            </div>
+
+            {/* Verified Comparison Facts (when present) */}
+            {item.details && <ComparisonFacts item={item} />}
+
+            {/* Secondary Meta Links: Compare + Full Details */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs">
+              {onCompare && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClickSound();
+                    onCompare(item);
+                  }}
+                  className="inline-flex items-center gap-1.5 font-semibold text-studio-blue hover:underline cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>Compare this tool</span>
+                </button>
+              )}
+              <Link
+                href={`/tools/${item.id}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 font-semibold text-studio-muted hover:text-studio-navy transition-colors ml-auto"
+              >
+                <span>Full details</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
             {/* Footer Actions */}
@@ -186,11 +264,13 @@ export default function ToolPreviewModal({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-pressed={isFavorite}
                   onClick={() => {
-                    playClickSound();
+                    if (!isFavorite) playFavoriteSound();
+                    else playClickSound();
                     onToggleFavorite(item.id);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-canvas text-xs font-semibold text-studio-navy hover:bg-studio-neutral-200 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-canvas text-xs font-semibold text-studio-navy hover:bg-studio-neutral-200 transition-colors cursor-pointer"
                 >
                   <Heart
                     className={`w-4 h-4 ${
@@ -204,18 +284,16 @@ export default function ToolPreviewModal({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    const toolUrl = `${window.location.origin}${getToolCleanPath(item)}`;
-                    navigator.clipboard.writeText(toolUrl);
-                    setLinkCopied(true);
-                    playSuccessSound();
-                    setTimeout(() => setLinkCopied(false), 2000);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-canvas text-xs font-semibold text-studio-navy hover:bg-studio-neutral-200 transition-colors cursor-pointer"
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-canvas text-xs font-semibold text-studio-navy hover:bg-studio-neutral-200 transition-colors cursor-pointer"
                   title="Copy direct shareable link to this tool"
                 >
-                  <Link2 className="w-3.5 h-3.5 text-studio-blue" />
-                  <span>{linkCopied ? "Link Copied!" : "Copy Link"}</span>
+                  {linkCopied ? (
+                    <Check className="w-3.5 h-3.5 text-studio-emerald-600" />
+                  ) : (
+                    <Link2 className="w-3.5 h-3.5 text-studio-blue" />
+                  )}
+                  <span>{linkCopied ? "Copied!" : "Copy Link"}</span>
                 </button>
               </div>
 
@@ -230,7 +308,7 @@ export default function ToolPreviewModal({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Go to Source
+                      Source
                     </MagneticButton>
                   )}
 
@@ -260,7 +338,7 @@ export default function ToolPreviewModal({
                 </div>
               )}
             </div>
-          </motion.div>
+          </m.div>
         </Modal>
       )}
     </AnimatePresence>

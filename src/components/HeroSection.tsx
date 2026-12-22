@@ -16,14 +16,13 @@ export interface HeroSectionProps {
 
 export default function HeroSection({
   onRouletteClick,
-  onSubmitClick,
 }: HeroSectionProps) {
   return (
     <section className="relative w-full pt-3 pb-8 sm:pt-4 sm:pb-10 md:pb-12 flex flex-col items-center select-none">
       {/* Main Display Headline */}
       <div className="max-w-[860px] mx-auto text-center px-2 sm:px-4">
         <h1 className="font-sans text-2xl sm:text-4xl md:text-5xl lg:text-[58px] font-semibold text-studio-slate leading-[1.2] sm:leading-[1.16] tracking-[-0.035em]">
-          The <InlineBadge type="otter" /> directory{' '}
+          The <InlineBadge type="otter" className="hero-otter-badge" /> directory{' '}
           <span className="text-studio-light-muted font-normal">for builders</span>{' '}
           <br className="hidden md:inline" />
           <span className="text-studio-light-muted font-normal">who simply</span> can&apos;t afford to waste time
@@ -56,7 +55,6 @@ export default function HeroSection({
           size="lg"
           icon={<Plus className="w-5 h-5 text-white" />}
           href="/submit"
-          onClick={onSubmitClick}
         >
           Submit a Tool
         </MagneticButton>
