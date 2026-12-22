@@ -62,14 +62,18 @@ export default async function StackPage({
                   </strong>
                   <p>{stack.roles[id]}</p>
                 </div>
-                <a
-                  href={item.website || item.github}
-                  className="button"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Official site ↗
-                </a>
+                {!item.linkUnavailable && (item.website || item.github) ? (
+                  <a
+                    href={item.website || item.github}
+                    className="button"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Official site ↗
+                  </a>
+                ) : (
+                  <span className="field-hint">Link unavailable</span>
+                )}
               </li>
             );
           })}

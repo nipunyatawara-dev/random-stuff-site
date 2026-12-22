@@ -263,7 +263,7 @@ export default function CompareModal({
                                     href={item.website || item.github}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="px-2.5 py-1 rounded-full bg-[#14334D] text-white text-[11px] font-semibold"
+                                    className="inline-flex items-center justify-center min-h-[32px] px-3 py-1.5 rounded-full bg-studio-navy text-surface hover:opacity-90 transition-opacity text-xs font-semibold"
                                   >
                                     Visit
                                   </a>
@@ -350,7 +350,7 @@ export default function CompareModal({
                             href={item.website || item.github}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#14334D] text-white text-xs font-semibold hover:bg-[#304F67] transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-studio-navy text-surface text-xs font-semibold hover:opacity-90 transition-opacity"
                           >
                             <span>Visit Tool</span>
                             <ExternalLink className="w-3 h-3" />

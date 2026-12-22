@@ -215,7 +215,7 @@ export default async function Image() {
                 color: "#d0e0ed",
               }}
             >
-              Websites • Softwares • Scripts
+              Websites • Software • Scripts
             </div>
 
             <div
@@ -229,7 +229,7 @@ export default async function Image() {
                 color: "#82CCFF",
               }}
             >
-              100% Free Forever
+              Free Directory
             </div>
 
             <div

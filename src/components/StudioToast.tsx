@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 
@@ -17,6 +18,40 @@ const AUTO_DISMISS_MS = 3800;
 
 let nextToastId = 1;
 
+const modalHosts: HTMLElement[] = [];
+const hostListeners = new Set<() => void>();
+
+function notifyModalHosts() {
+  for (const listener of hostListeners) listener();
+}
+
+function subscribeModalHosts(listener: () => void) {
+  hostListeners.add(listener);
+  return () => {
+    hostListeners.delete(listener);
+  };
+}
+
+function getActiveModalHost(): HTMLElement | null {
+  return modalHosts[modalHosts.length - 1] ?? null;
+}
+
+function getServerModalHost(): HTMLElement | null {
+  return null;
+}
+
+export function registerModalToastHost(host: HTMLElement): () => void {
+  modalHosts.push(host);
+  notifyModalHosts();
+  return () => {
+    const idx = modalHosts.indexOf(host);
+    if (idx !== -1) {
+      modalHosts.splice(idx, 1);
+      notifyModalHosts();
+    }
+  };
+}
+
 export function showToast(message: string, variant: ToastVariant = "info") {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
@@ -28,6 +63,11 @@ export function showToast(message: string, variant: ToastVariant = "info") {
 
 export default function StudioToast() {
   const prefersReducedMotion = useReducedMotion();
+  const activeModalHost = useSyncExternalStore(
+    subscribeModalHosts,
+    getActiveModalHost,
+    getServerModalHost,
+  );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [liveMessage, setLiveMessage] = useState("");
   const lastLiveRef = useRef("");
@@ -106,7 +146,7 @@ export default function StudioToast() {
     };
   }, [scheduleDismiss]);
 
-  return (
+  const toastTree = (
     <>
       <div
         role="status"
@@ -120,7 +160,7 @@ export default function StudioToast() {
       <div
         role="region"
         aria-label="Notifications"
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[90] flex flex-col items-center gap-2 max-w-[calc(100vw-2rem)] w-max pointer-events-none"
+        className="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 z-[95] flex flex-col items-center gap-2 max-w-[calc(100vw-2rem)] w-max pointer-events-none"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => {
@@ -130,12 +170,21 @@ export default function StudioToast() {
                 : toast.variant === "error"
                   ? AlertCircle
                   : Info;
-            const iconColor =
+            const variantStyles =
               toast.variant === "success"
-                ? "text-studio-emerald-600"
+                ? {
+                    border: "border-[#89E00F]/55",
+                    badge: "bg-[#9DF71F]/30 border-[#89E00F]/50 text-studio-navy",
+                  }
                 : toast.variant === "error"
-                  ? "text-studio-red-700"
-                  : "text-studio-blue";
+                  ? {
+                      border: "border-studio-red-200",
+                      badge: "bg-studio-red-50 border-studio-red-200 text-studio-red-700",
+                    }
+                  : {
+                      border: "border-tile-border",
+                      badge: "bg-studio-blue-wash border-studio-blue/25 text-studio-blue",
+                    };
 
             return (
               <m.div
@@ -161,6 +210,7 @@ export default function StudioToast() {
                     ? { duration: 0.08 }
                     : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
                 }
+                onClick={(e) => e.stopPropagation()}
                 onMouseEnter={() => pauseToast(toast.id)}
                 onMouseLeave={() => resumeToast(toast.id)}
                 onFocus={() => pauseToast(toast.id)}
@@ -169,15 +219,22 @@ export default function StudioToast() {
                     resumeToast(toast.id);
                   }
                 }}
-                className="pointer-events-auto flex items-center gap-2.5 pl-3.5 pr-2 py-2 rounded-full bg-tile text-studio-navy border border-tile-border shadow-studio-popover text-xs sm:text-sm font-medium max-w-[min(480px,calc(100vw-2rem))]"
+                className={`pointer-events-auto flex items-center gap-2.5 pl-2.5 pr-2 py-2 rounded-full bg-tile text-studio-navy border ${variantStyles.border} shadow-studio-popover text-xs sm:text-sm font-medium max-w-[min(480px,calc(100vw-2rem))]`}
               >
-                <Icon aria-hidden="true" className={`w-4 h-4 shrink-0 ${iconColor}`} />
-                <span className="leading-snug">{toast.message}</span>
+                <span
+                  aria-hidden="true"
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${variantStyles.badge}`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+                <span className="leading-snug font-semibold tracking-[-0.01em]">
+                  {toast.message}
+                </span>
                 <button
                   type="button"
                   onClick={() => dismiss(toast.id)}
                   aria-label="Dismiss notification"
-                  className="ml-1 w-7 h-7 rounded-full flex items-center justify-center text-studio-muted hover:text-studio-navy hover:bg-canvas transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-studio-blue"
+                  className="ml-0.5 w-7 h-7 rounded-full flex items-center justify-center bg-canvas border border-border-subtle/70 text-studio-muted hover:text-studio-navy hover:bg-studio-neutral-100 active:scale-95 transition-[background-color,color,transform] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -188,4 +245,6 @@ export default function StudioToast() {
       </div>
     </>
   );
+
+  return activeModalHost ? createPortal(toastTree, activeModalHost) : toastTree;
 }

@@ -134,6 +134,7 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
   const toolId =
     params.get("tool") ||
     (!url.hash.startsWith("#stack=") ? url.hash.slice(1) : null);
+  const compareId = params.get("compare");
   const rawSort = params.get("sort");
   const sort: SortOption = SORT_OPTIONS.includes(rawSort as SortOption)
     ? (rawSort as SortOption)
@@ -159,6 +160,7 @@ export function readCatalogUrl(url: URL, items: readonly Item[]) {
     sort,
     stack,
     tool: cleanTool ?? items.find((item) => item.id === toolId) ?? null,
+    compareTool: compareId ? (items.find((item) => item.id === compareId) ?? null) : null,
   };
 }
 

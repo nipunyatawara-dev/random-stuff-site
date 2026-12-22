@@ -24,9 +24,9 @@ export default function CustomScrollbar() {
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
-    // Only replace scrollbar interaction on fine-pointer (desktop/mouse/trackpad) viewports
-    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    if (isCoarse) return;
+    // Match globals.css: only replace the native scrollbar on desktop fine-pointer viewports
+    const mediaQuery = window.matchMedia("(min-width: 768px) and (pointer: fine)");
+    if (!mediaQuery.matches) return;
 
     const applyThumb = (metrics: ScrollbarMetrics, locked: boolean) => {
       const thumb = thumbRef.current;
@@ -54,6 +54,10 @@ export default function CustomScrollbar() {
     };
 
     const sync = () => {
+      if (!mediaQuery.matches) {
+        setIsVisible(false);
+        return;
+      }
       applyThumb(getScrollbarMetrics(), lockedRef.current);
     };
 
@@ -74,21 +78,24 @@ export default function CustomScrollbar() {
     const unsubLock = subscribeScrollLock((locked) => {
       lockedRef.current = locked;
       setIsLocked(locked);
-      applyThumb(getScrollbarMetrics(), locked);
+      if (mediaQuery.matches) {
+        applyThumb(getScrollbarMetrics(), locked);
+      }
     });
 
     const resizeObserver = new ResizeObserver(scheduleSync);
-    resizeObserver.observe(document.documentElement);
     if (document.body) resizeObserver.observe(document.body);
 
     window.addEventListener("scroll", scheduleSync, { passive: true });
     window.addEventListener("resize", scheduleSync, { passive: true });
+    mediaQuery.addEventListener("change", scheduleSync);
 
     return () => {
       unsubLock();
       resizeObserver.disconnect();
       window.removeEventListener("scroll", scheduleSync);
       window.removeEventListener("resize", scheduleSync);
+      mediaQuery.removeEventListener("change", scheduleSync);
     };
   }, []);
 

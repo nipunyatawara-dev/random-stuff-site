@@ -70,7 +70,7 @@ export const PillTabs: React.FC<PillTabsProps> = ({
             }}
             type="button"
             onClick={() => onChange(tab.id)}
-            className={`relative px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer select-none flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[42px] touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${
+            className={`relative px-3 sm:px-3.5 lg:px-5 py-2 rounded-full text-xs lg:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer select-none flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[40px] touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-blue ${
               isActive ? "text-studio-navy" : "text-studio-muted hover:text-studio-navy"
             }`}
           >

@@ -100,16 +100,25 @@ const DirectoryCard = memo(function DirectoryCard({
 
         {/* Title and Domain */}
         <div className="mb-2">
-          <a
-            href={primaryHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="font-phudu text-lg font-bold text-studio-navy group-hover:text-studio-blue active:text-studio-blue transition-colors inline-flex items-center gap-1.5 tracking-tight"
-          >
-            <span className="line-clamp-1">{item.title}</span>
-            <ArrowUpRight className="w-4 h-4 text-studio-neutral-400 group-hover:text-studio-blue group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-[color,transform] duration-200 shrink-0" />
-          </a>
+          {primaryHref ? (
+            <a
+              href={primaryHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="font-phudu text-lg font-bold text-studio-navy group-hover:text-studio-blue active:text-studio-blue transition-colors inline-flex items-center gap-1.5 tracking-tight"
+            >
+              <span className="line-clamp-1">{item.title}</span>
+              <ArrowUpRight className="w-4 h-4 text-studio-neutral-400 group-hover:text-studio-blue group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-[color,transform] duration-200 shrink-0" />
+            </a>
+          ) : (
+            <span className="font-phudu text-lg font-bold text-studio-navy inline-flex items-center gap-2 tracking-tight flex-wrap">
+              <span className="line-clamp-1">{item.title}</span>
+              <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider rounded-full bg-studio-neutral-100 text-studio-muted border border-border-subtle shrink-0">
+                Link unavailable
+              </span>
+            </span>
+          )}
 
           {domain && (
             <span className="text-[11px] font-mono text-studio-light-muted font-medium block truncate mt-0.5">
@@ -144,7 +153,7 @@ const DirectoryCard = memo(function DirectoryCard({
                     onTagClick(t);
                   }}
                   aria-label={`Filter by ${t}`}
-                  className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-canvas text-studio-muted hover:bg-studio-blue-wash hover:text-studio-blue transition-colors cursor-pointer"
+                  className="text-[11px] sm:text-[10px] font-mono font-semibold px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-full bg-canvas text-studio-muted hover:bg-studio-blue-wash hover:text-studio-blue transition-colors cursor-pointer"
                 >
                   #{t}
                 </button>
@@ -164,13 +173,13 @@ const DirectoryCard = memo(function DirectoryCard({
       {/* Footer Row: Source Button + Compare + Favorite + Launch */}
       <div className="pt-3 border-t border-tile-border/80 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {item.github && (
+          {item.github && !item.linkUnavailable && (
             <a
               href={item.github}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-canvas hover:bg-[#14334D] text-studio-navy hover:text-white text-xs font-semibold transition-colors cursor-pointer min-h-[36px] touch-manipulation"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-canvas hover:bg-studio-navy text-studio-navy hover:text-surface text-xs font-semibold transition-colors cursor-pointer min-h-[36px] touch-manipulation"
               title="Go to Source Code on GitHub"
             >
               <Github className="w-3.5 h-3.5" />
@@ -191,7 +200,7 @@ const DirectoryCard = memo(function DirectoryCard({
               }}
               className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 isSelected
-                  ? "bg-[#14334D] text-white"
+                  ? "bg-studio-navy text-surface"
                   : "bg-studio-neutral-100 text-studio-neutral-400 hover:bg-studio-neutral-200"
               }`}
             >

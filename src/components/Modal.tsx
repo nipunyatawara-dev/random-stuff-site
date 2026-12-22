@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsPresent } from "framer-motion";
 import { getScrollbarMetrics, lockPageScroll } from "@/lib/lenis";
 import { ModalLockedScrollbar } from "./CustomScrollbar";
+import { registerModalToastHost } from "./StudioToast";
 
 type ModalProps = {
   children: ReactNode;
@@ -35,6 +36,12 @@ export default function Modal({ children, label, onClose, className }: ModalProp
       unlock();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !isTopLayerReady || !isPresent) return;
+    return registerModalToastHost(dialog);
+  }, [isTopLayerReady, isPresent]);
 
   return (
     <dialog

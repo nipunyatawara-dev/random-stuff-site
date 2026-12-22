@@ -11,6 +11,7 @@ import { SITE_URL } from "@/lib/site";
 import MotionProvider from "@/components/MotionProvider";
 import StudioToast from "@/components/StudioToast";
 import PrivacySpeedInsights from "@/components/PrivacySpeedInsights";
+import PageClientWrapper from "@/components/PageClientWrapper";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -30,6 +31,7 @@ const caveat = Caveat({
   subsets: ["latin"],
   variable: "--font-caveat",
   display: "swap",
+  preload: false,
   weight: ["700"],
 });
 
@@ -37,6 +39,7 @@ const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
   display: "swap",
+  preload: false,
   weight: ["500", "600", "700"],
 });
 
@@ -98,7 +101,7 @@ export default function RootLayout({
           <a className="skip-link" href="#main-content">
             Skip to main content
           </a>
-          {children}
+          <PageClientWrapper>{children}</PageClientWrapper>
         </MotionProvider>
         {shouldRenderVercelInsights ? <PrivacySpeedInsights /> : null}
       </body>

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { items } from "@/data/items";
-import { getItems } from "@/lib/items-server";
 import {
   findToolByCleanPath,
   getToolCategorySlug,
@@ -10,7 +9,6 @@ import {
   getToolSlug,
 } from "@/lib/catalog-url";
 import { SITE_URL } from "@/lib/site";
-import PageClientWrapper from "@/components/PageClientWrapper";
 import ClientPageLayout from "@/components/ClientPageLayout";
 
 export const dynamicParams = false;
@@ -55,17 +53,16 @@ export default async function CleanToolRoutePage({
   const { category, slug } = await params;
   const item = findToolByCleanPath(`/${category}/${slug}`, items);
   if (!item) notFound();
-  const catalogItems = await getItems();
 
   return (
-    <PageClientWrapper>
-      <ClientPageLayout items={catalogItems} />
+    <>
+      <ClientPageLayout />
       <noscript>
         <p className="content-page">
           View <Link href={`/tools/${item.id}`}>{item.title}</Link> without
           JavaScript.
         </p>
       </noscript>
-    </PageClientWrapper>
+    </>
   );
 }

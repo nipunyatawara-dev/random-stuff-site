@@ -125,11 +125,6 @@ export default function RandomRouletteModal({
   const handleScopeChange = (nextScope: string) => {
     playClickSound();
     setScope(nextScope);
-    const nextPool =
-      nextScope === "all"
-        ? items
-        : items.filter((item) => item.category === nextScope);
-    startRoll(nextPool);
   };
 
   return (

@@ -77,4 +77,9 @@ describe("shared URL input bounds", () => {
     expect(readCatalogUrl(new URL("https://example.com/?sort=az"), items).sort).toBe("az");
     expect(readCatalogUrl(new URL("https://example.com/?sort=invalid"), items).sort).toBe("curated");
   });
+
+  it("restores compare tool query parameter and ignores unknown ids", () => {
+    expect(readCatalogUrl(new URL(`https://example.com/?compare=${items[0].id}`), items).compareTool).toBe(items[0]);
+    expect(readCatalogUrl(new URL("https://example.com/?compare=does-not-exist"), items).compareTool).toBeNull();
+  });
 });

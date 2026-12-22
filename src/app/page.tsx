@@ -1,14 +1,10 @@
 import Link from "next/link";
-import { getItems } from "@/lib/items-server";
-import PageClientWrapper from "@/components/PageClientWrapper";
 import ClientPageLayout from "@/components/ClientPageLayout";
 
-export default async function Home() {
-  const items = await getItems();
-
+export default function Home() {
   return (
-    <PageClientWrapper>
-      <ClientPageLayout items={items} />
+    <>
+      <ClientPageLayout />
       <noscript>
         <p className="content-page">
           Search needs JavaScript.{" "}
@@ -16,6 +12,6 @@ export default async function Home() {
           every listing without it.
         </p>
       </noscript>
-    </PageClientWrapper>
+    </>
   );
 }

@@ -259,6 +259,23 @@ export default function ToolPreviewModal({
               </Link>
             </div>
 
+            {/* Unavailable link notice */}
+            {item.linkUnavailable && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-studio-navy leading-relaxed">
+                <p className="mb-1.5">
+                  The previously listed destination no longer responds. Its visit link is disabled until an official replacement is verified.
+                </p>
+                <a
+                  href={`https://github.com/nipunyatawara-dev/random-stuff-site/issues/new?title=${encodeURIComponent(`Listing correction: ${item.title}`)}&body=${encodeURIComponent(`Tool: https://randomstuff.shocka.site/tools/${item.id}\n\nWhat is incorrect or broken?\n\nOfficial replacement source:`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-studio-blue hover:underline"
+                >
+                  Report a broken link or replacement ↗
+                </a>
+              </div>
+            )}
+
             {/* Footer Actions */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-tile-border/80">
               <div className="flex items-center gap-2">

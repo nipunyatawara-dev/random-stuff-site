@@ -69,7 +69,7 @@ export default function FavoritesToolbar({
           onClick={onToggleSelectionMode}
           className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition-all min-h-[36px] ${
             isSelectionMode
-              ? "bg-[#14334D] text-white"
+              ? "bg-studio-navy text-surface"
               : "bg-surface text-studio-navy shadow-xs hover:bg-studio-neutral-50"
           }`}
         >

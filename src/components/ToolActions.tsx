@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useFavorites } from "@/hooks/useFavorites";
 import { copyText } from "@/lib/client-actions";
 export default function ToolActions({
@@ -17,6 +18,7 @@ export default function ToolActions({
     <div>
       <div className="dialog-actions">
         <button
+          type="button"
           className="button"
           aria-pressed={all}
           onClick={() => {
@@ -39,6 +41,7 @@ export default function ToolActions({
               : "Save this stack"}
         </button>
         <button
+          type="button"
           className="button"
           onClick={async () => {
             const link = location.origin + path;
@@ -52,9 +55,9 @@ export default function ToolActions({
           Share link
         </button>
         {ids.length === 1 && (
-          <a className="button" href={`/?tool=${ids[0]}#catalog-section`}>
+          <Link className="button" href={`/?compare=${ids[0]}#catalog-section`}>
             Compare in catalog
-          </a>
+          </Link>
         )}
       </div>
       <p role="status" className="field-hint">

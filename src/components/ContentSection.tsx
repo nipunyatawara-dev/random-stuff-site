@@ -101,14 +101,65 @@ export default function ContentSection({
   // Favorites state
   const { favorites, isFavorite, toggleFavorite, clearFavorites, removeFavorites, addFavorites } = useFavorites();
   const [selectedFavs, setSelectedFavs] = useState<string[]>([]);
-  const selectedFavSet = useMemo(() => new Set(selectedFavs), [selectedFavs]);
+  const activeSelectedFavs = useMemo(() => {
+    const favSet = new Set(favorites);
+    return selectedFavs.filter((id) => favSet.has(id));
+  }, [selectedFavs, favorites]);
+  const selectedFavSet = useMemo(() => new Set(activeSelectedFavs), [activeSelectedFavs]);
   const compareIdSet = useMemo(() => new Set(compareItemIds), [compareItemIds]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tabsSentinelRef = useRef<HTMLDivElement>(null);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const filterScrollRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Exit selection mode when leaving Favorites or when all favorites are removed
+  useEffect(() => {
+    if (activeCategory !== "favorites" || favorites.length === 0) {
+      setIsSelectionMode(false);
+      setSelectedFavs([]);
+    }
+  }, [activeCategory, favorites.length]);
+
+  // Update horizontal-scroll edge fade masks for overflowing PillTabs / Filter bars
+  useEffect(() => {
+    const elements = [tabsScrollRef.current, filterScrollRef.current].filter(
+      (el): el is HTMLDivElement => el !== null,
+    );
+    if (elements.length === 0) return;
+
+    const updateFade = (el: HTMLDivElement) => {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll <= 1) {
+        el.dataset.fade = "none";
+        return;
+      }
+      const hasLeft = el.scrollLeft > 2;
+      const hasRight = el.scrollLeft < maxScroll - 2;
+      el.dataset.fade = hasLeft && hasRight ? "both" : hasLeft ? "left" : hasRight ? "right" : "none";
+    };
+
+    const updateAll = () => elements.forEach(updateFade);
+    const listeners = elements.map((el) => {
+      const onScroll = () => updateFade(el);
+      el.addEventListener("scroll", onScroll, { passive: true });
+      return { el, onScroll };
+    });
+
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateAll) : null;
+    elements.forEach((el) => ro?.observe(el));
+    updateAll();
+    window.addEventListener("resize", updateAll, { passive: true });
+
+    return () => {
+      listeners.forEach(({ el, onScroll }) => el.removeEventListener("scroll", onScroll));
+      ro?.disconnect();
+      window.removeEventListener("resize", updateAll);
+    };
+  }, [activeCategory, isNavDocked, favorites.length]);
 
   // Close export menu on outside pointerdown or Escape
   useEffect(() => {
@@ -169,13 +220,24 @@ export default function ContentSection({
 
   // Modals state (fallback when uncontrolled)
   const [showRoulette, setShowRoulette] = useState(false);
+  const [hasOpenedRoulette, setHasOpenedRoulette] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
+  const [hasOpenedCompare, setHasOpenedCompare] = useState(false);
   const [localCompareItems, setLocalCompareItems] = useState<Item[]>([]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [hasOpenedCommandPalette, setHasOpenedCommandPalette] = useState(false);
+
+  const openCommandPalette = useCallback(() => {
+    setHasOpenedCommandPalette(true);
+    setShowCommandPalette(true);
+  }, []);
 
   const handleOpenRoulette = useCallback(() => {
     if (onOpenRoulette) onOpenRoulette();
-    else setShowRoulette(true);
+    else {
+      setHasOpenedRoulette(true);
+      setShowRoulette(true);
+    }
   }, [onOpenRoulette]);
 
   const handleOpenCompare = useCallback(
@@ -183,6 +245,7 @@ export default function ContentSection({
       if (onOpenCompare) {
         onOpenCompare(initialTool);
       } else {
+        setHasOpenedCompare(true);
         if (initialTool) {
           setLocalCompareItems((prev) => {
             if (prev.some((i) => i.id === initialTool.id)) return prev;
@@ -195,6 +258,11 @@ export default function ContentSection({
     },
     [onOpenCompare],
   );
+
+  const openCompareRef = useRef(handleOpenCompare);
+  useEffect(() => {
+    openCompareRef.current = handleOpenCompare;
+  }, [handleOpenCompare]);
 
   const [activeStack, setActiveStack] = useState<CuratedStack | null>(null);
   const [urlReady, setUrlReady] = useState(false);
@@ -236,6 +304,9 @@ export default function ContentSection({
         setSortBy(state.sort);
         setActiveStack(state.stack);
         setPreviewItem(state.tool);
+        if (state.compareTool) {
+          openCompareRef.current(state.compareTool);
+        }
       } catch {
         // Malformed links leave the current catalog available.
       }
@@ -312,6 +383,7 @@ export default function ContentSection({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setHasOpenedCommandPalette(true);
         setShowCommandPalette((prev) => !prev);
       }
     };
@@ -412,7 +484,7 @@ export default function ContentSection({
 
   const handleSelectAllFavs = () => {
     const favIds = items.filter((item) => isFavorite(item.id)).map((item) => item.id);
-    if (selectedFavs.length === favIds.length) {
+    if (activeSelectedFavs.length === favIds.length) {
       setSelectedFavs([]);
     } else {
       setSelectedFavs(favIds);
@@ -421,7 +493,7 @@ export default function ContentSection({
 
   const handleOpenSelected = () => {
     const selected = items.filter(
-      (item) => selectedFavs.includes(item.id) && !item.linkUnavailable,
+      (item) => activeSelectedFavs.includes(item.id) && !item.linkUnavailable,
     );
     if (selected.length === 0) return;
 
@@ -444,9 +516,9 @@ export default function ContentSection({
   };
 
   const handleRemoveSelected = () => {
-    if (selectedFavs.length > 0) {
-      const count = selectedFavs.length;
-      removeFavorites(selectedFavs);
+    if (activeSelectedFavs.length > 0) {
+      const count = activeSelectedFavs.length;
+      removeFavorites(activeSelectedFavs);
       setSelectedFavs([]);
       setIsSelectionMode(false);
       showToast(`Removed ${count} tool${count === 1 ? "" : "s"} from favorites`, "info");
@@ -562,11 +634,15 @@ export default function ContentSection({
       />
 
       {/* Native Sticky Category PillTabs: glides 1:1 with scroll straight into the top navbar center */}
-      <div className="sticky top-[9px] sm:top-[5px] z-[42] w-full mb-6 pointer-events-none flex justify-center">
+      <div
+        className={`sticky top-[9px] sm:top-[7px] z-[42] w-full mb-6 pointer-events-none flex justify-center ${
+          isNavDocked ? "pl-9 pr-11 sm:px-2" : "px-0"
+        }`}
+      >
         <div
-          className={`pointer-events-auto max-w-full overflow-x-auto no-scrollbar py-0.5 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isNavDocked ? "px-11 sm:px-14" : "px-0.5"
-          }`}
+          ref={tabsScrollRef}
+          data-fade="none"
+          className="pointer-events-auto max-w-full overflow-x-auto no-scrollbar rounded-full py-0.5 scroll-fade-x"
         >
           <PillTabs
             tabs={categoryTabs}
@@ -622,7 +698,7 @@ export default function ContentSection({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setShowCommandPalette(true)}
+                  onClick={openCommandPalette}
                   aria-label="Open command palette"
                   className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center text-[10px] font-mono uppercase tracking-wider text-studio-neutral-400 bg-studio-neutral-100 border border-studio-neutral-200 px-2 py-0.5 rounded-md hover:bg-studio-neutral-200 transition-colors cursor-pointer"
                 >
@@ -691,7 +767,7 @@ export default function ContentSection({
                 <div
                   role="menu"
                   aria-label="Export or import favorites"
-                  className="absolute right-0 mt-2 w-52 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1"
+                  className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-52 bg-surface rounded-2xl shadow-studio-popover border border-border-subtle p-2 z-30 space-y-1"
                 >
                   <button type="button" role="menuitem" onClick={() => handleExport("txt")} className="w-full text-left px-3 py-2 rounded-xl text-xs text-studio-navy hover:bg-canvas transition-colors cursor-pointer">
                     Export as plain text (.txt)
@@ -730,7 +806,13 @@ export default function ContentSection({
 
         {/* Platform Tags Filter Bar with sliding indicator */}
         {activeCategory !== "stacks" && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1" role="group" aria-label="Filter by platform or license">
+          <div
+            ref={filterScrollRef}
+            data-fade="none"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 scroll-fade-x"
+            role="group"
+            aria-label="Filter by platform or license"
+          >
             <span className="text-[11px] font-mono uppercase tracking-wider text-studio-label/60 font-bold mr-1 shrink-0">
               Filter:
             </span>
@@ -845,7 +927,7 @@ export default function ContentSection({
       {activeCategory === "favorites" && favorites.length > 0 && (
         <FavoritesToolbar
           totalFavorites={favorites.length}
-          selectedCount={selectedFavs.length}
+          selectedCount={activeSelectedFavs.length}
           isSelectionMode={isSelectionMode}
           onToggleSelectionMode={() => setIsSelectionMode(!isSelectionMode)}
           onSelectAll={handleSelectAllFavs}
@@ -949,21 +1031,31 @@ export default function ContentSection({
         }}
       />
 
-      {/* COMMAND PALETTE */}
-      <CommandPalette
-        isOpen={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        items={items}
-        onSelectItem={setPreviewItem}
-        onOpenRandom={handleOpenRoulette}
-        onOpenFavorites={() => setActiveCategory("favorites")}
-        onOpenStacks={() => setActiveCategory("stacks")}
-        onOpenCompare={() => handleOpenCompare()}
-        onExportFavorites={() => handleExport("md")}
-      />
+      {/* COMMAND PALETTE (lazy-mounted on first open) */}
+      {hasOpenedCommandPalette && (
+        <CommandPalette
+          isOpen={showCommandPalette}
+          onClose={() => setShowCommandPalette(false)}
+          items={items}
+          onSelectItem={setPreviewItem}
+          onOpenRandom={handleOpenRoulette}
+          onOpenFavorites={() => {
+            setActiveCategory("favorites");
+            const el = document.getElementById("catalog-section");
+            if (el) scrollToY(el.getBoundingClientRect().top + window.scrollY - 70);
+          }}
+          onOpenStacks={() => {
+            setActiveCategory("stacks");
+            const el = document.getElementById("catalog-section");
+            if (el) scrollToY(el.getBoundingClientRect().top + window.scrollY - 70);
+          }}
+          onOpenCompare={() => handleOpenCompare()}
+          onExportFavorites={() => handleExport("md")}
+        />
+      )}
 
       {/* Fallback Modals (Only active if not controlled globally by parent layout) */}
-      {!onOpenCompare && (
+      {!onOpenCompare && hasOpenedCompare && (
         <CompareModal
           isOpen={showCompare}
           onClose={() => setShowCompare(false)}
@@ -975,7 +1067,7 @@ export default function ContentSection({
         />
       )}
 
-      {!onOpenRoulette && (
+      {!onOpenRoulette && hasOpenedRoulette && (
         <RandomRouletteModal
           isOpen={showRoulette}
           onClose={() => setShowRoulette(false)}

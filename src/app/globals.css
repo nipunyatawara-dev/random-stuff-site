@@ -869,3 +869,17 @@ html.theme-wiping *::after {
 }
 
 @media (max-width: 700px) { .content-page { margin-top: 16px; padding: 24px 20px 30px; border-radius: 22px; } .related-tools { grid-template-columns: 1fr; } .stack-workflow li { display: block; } .stack-workflow .button { margin-top: 14px; } }
+
+/* Horizontal scroll edge-fade mask driven by data-fade on overflow strips */
+.scroll-fade-x[data-fade="right"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+}
+.scroll-fade-x[data-fade="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px);
+}
+.scroll-fade-x[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}

@@ -1,5 +1,5 @@
 // Generated into public/sw.js by prepare-assets.mjs. Public content only.
-const CACHE_NAME = "random-stuff-80ab6212c052";
+const CACHE_NAME = "random-stuff-c47074cfe7e5";
 const BUILD_ASSETS = [];
 const PRECACHE_URLS = [
   "/",

@@ -75,4 +75,25 @@ describe("offline build lifecycle", () => {
     expect(() => finalizeOffline(project)).toThrow("offline asset budget");
     expect(project.worker()).toBe("old worker");
   });
+
+  it("excludes non-Latin Google Font subsets while keeping Basic Latin and plain fonts", () => {
+    const project = fixture();
+    project.write("custom-build/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2");
+    project.write("custom-build/static/media/1111222233334444-s.latin123.woff2");
+    project.write("custom-build/static/media/aaaabbbbccccdddd-s.cyrillic.woff2");
+    project.write("custom-build/static/media/custom-local.woff2");
+    project.write(
+      "custom-build/static/chunks/fonts.css",
+      [
+        "@font-face{font-family:Mono;src:url(/media/1111222233334444-s.latin123.woff2);unicode-range:U+??,U+2000-206F}",
+        "@font-face{font-family:Mono;src:url(/media/aaaabbbbccccdddd-s.cyrillic.woff2);unicode-range:U+0400-045F}",
+      ].join(""),
+    );
+    finalizeOffline(project);
+    const worker = project.worker();
+    expect(worker).toContain("/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2");
+    expect(worker).toContain("/_next/static/media/1111222233334444-s.latin123.woff2");
+    expect(worker).toContain("/_next/static/media/custom-local.woff2");
+    expect(worker).not.toContain("aaaabbbbccccdddd-s.cyrillic.woff2");
+  });
 });

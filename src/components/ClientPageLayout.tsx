@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import type { Item } from "@/data/items";
+import { items as defaultItems, type Item } from "@/data/items";
 import { OtterLogo } from "./studio";
 import HeaderRightActions from "./HeaderRightActions";
 import HeroSection from "./HeroSection";
@@ -58,7 +58,7 @@ function getServerIsDarkMode() {
   return false;
 }
 
-export default function ClientPageLayout({ items }: { items: Item[] }) {
+export default function ClientPageLayout({ items = defaultItems }: { items?: Item[] }) {
   const prefersReducedMotion = useReducedMotion();
   const isDarkMode = useSyncExternalStore(
     subscribeColorMode,
@@ -72,9 +72,12 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   const [dockedMenuOpen, setDockedMenuOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [showRoulette, setShowRoulette] = useState(false);
+  const [hasOpenedRoulette, setHasOpenedRoulette] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
+  const [hasOpenedCompare, setHasOpenedCompare] = useState(false);
   const [compareItems, setCompareItems] = useState<Item[]>([]);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [hasOpenedShortcuts, setHasOpenedShortcuts] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(INITIAL_PAGE_LOADING);
   const catalogReadyRef = useRef(false);
   const loadingTrackerRef = useRef<ReturnType<typeof trackPageLoading> | null>(null);
@@ -84,7 +87,18 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   }, []);
   const [soundOn, setSoundOn] = useState(false);
 
+  const openRoulette = useCallback(() => {
+    setHasOpenedRoulette(true);
+    setShowRoulette(true);
+  }, []);
+
+  const openShortcuts = useCallback(() => {
+    setHasOpenedShortcuts(true);
+    setShowShortcuts(true);
+  }, []);
+
   const openCompare = useCallback((initialTool?: Item) => {
+    setHasOpenedCompare(true);
     if (initialTool) {
       setCompareItems((prev) => {
         if (prev.some((i) => i.id === initialTool.id)) return prev;
@@ -169,7 +183,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
   // Global keyboard shortcuts (ignored when typing in inputs or when a dialog is open)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -193,12 +207,12 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         }
       } else if (e.key === "?") {
         e.preventDefault();
-        setShowShortcuts(true);
-      } else if (e.key === "r" || e.key === "R") {
+        openShortcuts();
+      } else if (!e.shiftKey && e.key.toLowerCase() === "r") {
         e.preventDefault();
         playClickSound();
-        setShowRoulette(true);
-      } else if (e.key === "d" || e.key === "D") {
+        openRoulette();
+      } else if (!e.shiftKey && e.key.toLowerCase() === "d") {
         e.preventDefault();
         setColorModeWithTransition(
           document.documentElement.dataset.colorMode === "dark" ? "light" : "dark",
@@ -207,7 +221,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [openRoulette, openShortcuts]);
 
   const scrollToCatalog = () => {
     const el = document.getElementById("catalog-section");
@@ -497,7 +511,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                     type="button"
                     onClick={() => {
                       setMobileDrawerOpen(false);
-                      setShowRoulette(true);
+                      openRoulette();
                     }}
                     className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
@@ -529,7 +543,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
                     type="button"
                     onClick={() => {
                       setMobileDrawerOpen(false);
-                      setShowShortcuts(true);
+                      openShortcuts();
                     }}
                     className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-studio-navy bg-canvas/70 hover:bg-canvas transition-colors cursor-pointer"
                   >
@@ -582,7 +596,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
           <HeroSection
             totalItemsCount={items.length}
             onExploreClick={scrollToCatalog}
-            onRouletteClick={() => setShowRoulette(true)}
+            onRouletteClick={openRoulette}
           />
 
           <ContentSection
@@ -590,7 +604,7 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
             initialItems={items}
             activeCategory={activeCategory}
             onCategoryChange={setActiveCategory}
-            onOpenRoulette={() => setShowRoulette(true)}
+            onOpenRoulette={openRoulette}
             onOpenCompare={openCompare}
             compareItemIds={compareItems.map((item) => item.id)}
             isNavDocked={isNavDocked}
@@ -621,29 +635,35 @@ export default function ClientPageLayout({ items }: { items: Item[] }) {
         )}
       </AnimatePresence>
 
-      {/* Global Modals */}
-      <RandomRouletteModal
-        isOpen={showRoulette}
-        onClose={() => setShowRoulette(false)}
-        items={items}
-        favorites={favorites}
-        onToggleFavorite={toggleFavorite}
-      />
+      {/* Global Modals (mounted on first open so dynamic chunks stay lazy) */}
+      {hasOpenedRoulette && (
+        <RandomRouletteModal
+          isOpen={showRoulette}
+          onClose={() => setShowRoulette(false)}
+          items={items}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+        />
+      )}
 
-      <CompareModal
-        isOpen={showCompare}
-        onClose={() => setShowCompare(false)}
-        allItems={items}
-        selectedItems={compareItems}
-        onSelectedItemsChange={setCompareItems}
-        favorites={favorites}
-        onToggleFavorite={toggleFavorite}
-      />
+      {hasOpenedCompare && (
+        <CompareModal
+          isOpen={showCompare}
+          onClose={() => setShowCompare(false)}
+          allItems={items}
+          selectedItems={compareItems}
+          onSelectedItemsChange={setCompareItems}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+        />
+      )}
 
-      <ShortcutsModal
-        isOpen={showShortcuts}
-        onClose={() => setShowShortcuts(false)}
-      />
+      {hasOpenedShortcuts && (
+        <ShortcutsModal
+          isOpen={showShortcuts}
+          onClose={() => setShowShortcuts(false)}
+        />
+      )}
 
       {/* Studio Desk Footer */}
       <Footer />
